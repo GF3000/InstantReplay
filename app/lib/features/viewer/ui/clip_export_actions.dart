@@ -63,6 +63,7 @@ class ClipExporter {
         ClipExportResult.done => done,
         ClipExportResult.denied => l10n.viewerClipGalleryDenied,
         ClipExportResult.noSpace => l10n.viewerClipExportNoSpace,
+        ClipExportResult.incompatible => l10n.viewerClipsIncompatible,
         ClipExportResult.failed => l10n.viewerClipExportFailed,
       };
       if (message != null) messenger?.showSnackBar(SnackBar(content: Text(message)));

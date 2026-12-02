@@ -1,7 +1,15 @@
 import 'clip_export_io.dart' if (dart.library.js_interop) 'clip_export_web.dart' as platform;
 import 'clip_store.dart';
 
-enum ClipExportResult { done, denied, noSpace, failed }
+enum ClipExportResult {
+  done,
+  denied,
+  noSpace,
+  failed,
+
+  /// The clips cannot be joined: recorded with different video settings (web join only).
+  incompatible,
+}
 
 /// Plain export of a stored clip (SPEC §5.4) to the gallery or the system share sheet.
 ///

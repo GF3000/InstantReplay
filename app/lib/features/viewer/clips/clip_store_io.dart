@@ -65,6 +65,9 @@ class FileStoredClip implements StoredClip {
   @override
   Future<void> download(String fileName) async => throw UnsupportedError('Download is web only');
 
+  @override
+  Future<Uint8List> readBytes() => file.readAsBytes();
+
   // video_player cannot hand out frames; the list shows a placeholder until the native library.
   @override
   Future<Uint8List?> thumbnail() async => null;

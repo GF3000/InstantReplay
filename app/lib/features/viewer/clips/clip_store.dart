@@ -36,6 +36,9 @@ abstract class StoredClip {
   /// Saves the file through the browser (web only).
   Future<void> download(String fileName);
 
+  /// The whole MP4, for exports that build a new file from several clips.
+  Future<Uint8List> readBytes();
+
   /// A small JPEG of a frame about 1 s in, for the clip list; null where frames cannot be grabbed
   /// (Android until the native library lands).
   Future<Uint8List?> thumbnail();

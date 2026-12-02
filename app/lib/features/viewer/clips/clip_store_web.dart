@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 import 'package:web/web.dart' as web;
 
 import 'clip_store.dart';
+import 'web_download.dart';
 
 ClipStore createPlatformClipStore({ClipCatalog? catalog}) => _BlobClipStore();
 
@@ -18,15 +19,16 @@ class _BlobClipStore implements ClipStore {
   @override
   Future<StoredClip> store(String clipId, Uint8List bytes) async {
     final blob = web.Blob([bytes.toJS].toJS, web.BlobPropertyBag(type: 'video/mp4'));
-    return _BlobClip(clipId, web.URL.createObjectURL(blob), bytes.length);
+    return _BlobClip(clipId, blob, web.URL.createObjectURL(blob), bytes.length);
   }
 }
 
 class _BlobClip implements StoredClip {
-  _BlobClip(this.clipId, this.url, this.length);
+  _BlobClip(this.clipId, this.blob, this.url, this.length);
 
   @override
   final String clipId;
+  final web.Blob blob;
   final String url;
   @override
   final int length;
@@ -41,15 +43,10 @@ class _BlobClip implements StoredClip {
   String? get filePath => null;
 
   @override
-  Future<void> download(String fileName) async {
-    final a = web.HTMLAnchorElement()
-      ..href = url
-      ..download = fileName
-      ..style.display = 'none';
-    web.document.body?.append(a);
-    a.click();
-    a.remove();
-  }
+  Future<void> download(String fileName) async => downloadUrl(url, fileName);
+
+  @override
+  Future<Uint8List> readBytes() async => (await blob.arrayBuffer().toDart).toDart.asUint8List();
 
   /// Loads the blob into an offscreen video element, seeks to ~1 s and draws that frame to a canvas.
   @override
