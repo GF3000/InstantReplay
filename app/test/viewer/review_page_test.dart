@@ -413,8 +413,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('review-draw')));
       await tester.pumpAndSettle();
       final c = drawing(tester);
-      expect(c.tool, TelestratorTool.arrow);
+      // The pencil is picked when drawing starts.
+      expect(c.tool, TelestratorTool.pen);
 
+      await tester.tap(find.byKey(const ValueKey('draw-tool-arrow')));
       await stroke(tester);
       await tester.tap(find.byKey(const ValueKey('draw-tool-circle')));
       await tester.tap(find.byKey(const ValueKey('draw-thick')));
@@ -520,6 +522,7 @@ void main() {
       Offset px(Offset rel) => Offset(rel.dx * size.width, rel.dy * size.height);
 
       // A horizontal arrow, 100 px long, from the centre.
+      await tester.tap(find.byKey(const ValueKey('draw-tool-arrow')));
       await tester.dragFrom(center, const Offset(100, 0));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('draw-tool-select')));
