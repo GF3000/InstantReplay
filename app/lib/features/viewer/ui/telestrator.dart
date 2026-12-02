@@ -47,7 +47,7 @@ class TelestratorController extends ChangeNotifier {
   /// What Undo goes back to: the marks before each change (a new mark, a move, a delete, ...).
   final List<List<TelestratorStroke>> _history = [];
   Color _color = colors.first;
-  TelestratorTool _tool = TelestratorTool.arrow;
+  TelestratorTool _tool = TelestratorTool.pen;
   bool _thick = false;
   TelestratorStroke? _selected;
   bool _erased = false;
