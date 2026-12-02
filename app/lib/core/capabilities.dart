@@ -29,7 +29,7 @@ class Capabilities {
   /// Can find cameras over NSD; web relies on QR, code or same-origin.
   final bool canBrowseNsd;
 
-  /// Trim and telestrator.
+  /// Trim. (The telestrator draws on the paused frame on every platform; it is not exported.)
   final bool canEditClips;
 
   /// Remote camera settings from the Viewer.

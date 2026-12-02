@@ -725,6 +725,17 @@ class AppLocalizationsEs extends AppLocalizations {
   String get viewerClipExportFailed => 'No se pudo exportar el clip';
 
   @override
+  String get viewerClipsIncompatible =>
+      'Estos clips no se pueden unir: se grabaron con ajustes de vídeo distintos. Expórtalos como ZIP.';
+
+  @override
+  String get viewerExportJoinedDownload => 'Un solo vídeo (descargar)';
+
+  @override
+  String get viewerExportZipDownload =>
+      'ZIP con los vídeos por separado (descargar)';
+
+  @override
   String get libraryTitle => 'Biblioteca';
 
   @override

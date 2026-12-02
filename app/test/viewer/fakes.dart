@@ -37,6 +37,9 @@ class MemoryClip implements StoredClip {
   Future<void> download(String fileName) async {}
 
   @override
+  Future<Uint8List> readBytes() async => Uint8List(length);
+
+  @override
   Future<Uint8List?> thumbnail() async => null;
 
   @override

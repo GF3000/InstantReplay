@@ -8,6 +8,8 @@ import 'package:share_plus/share_plus.dart';
 
 import 'clip_batch_export.dart';
 import 'clip_export.dart';
+import 'clip_store.dart';
+import 'clip_zip.dart';
 
 const _channel = MethodChannel('instant_replay/export');
 const _album = 'InstantReplay';
@@ -55,7 +57,7 @@ Future<ClipExportResult> zip(List<BatchClip> clips, String fileName) async {
     final encoder = ZipFileEncoder()..create(out, level: ZipFileEncoder.store);
     final used = <String>{};
     for (final c in clips) {
-      await encoder.addFile(File(c.path), _unique(c.name, used), ZipFileEncoder.store);
+      await encoder.addFile(File(c.path), uniqueClipName(c.name, used), ZipFileEncoder.store);
     }
     await encoder.close();
     await SharePlus.instance.share(ShareParams(files: [XFile(out, mimeType: 'application/zip')]));
@@ -65,13 +67,8 @@ Future<ClipExportResult> zip(List<BatchClip> clips, String fileName) async {
   }
 }
 
-/// `name.mp4`, then `name (2).mp4`, … so clips with the same title do not overwrite each other.
-String _unique(String name, Set<String> used) {
-  final dot = name.lastIndexOf('.');
-  final (base, ext) = dot > 0 ? (name.substring(0, dot), name.substring(dot)) : (name, '');
-  var candidate = name;
-  for (var i = 2; !used.add(candidate); i++) {
-    candidate = '$base ($i)$ext';
-  }
-  return candidate;
-}
+Future<ClipExportResult> downloadJoined(List<StoredClip> clips, String fileName) =>
+    throw UnsupportedError('Download is web only');
+
+Future<ClipExportResult> downloadZip(List<MemoryBatchClip> clips, String fileName) =>
+    throw UnsupportedError('Download is web only');

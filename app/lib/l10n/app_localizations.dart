@@ -1256,6 +1256,24 @@ abstract class AppLocalizations {
   /// **'Couldn\'t export the clip'**
   String get viewerClipExportFailed;
 
+  /// No description provided for @viewerClipsIncompatible.
+  ///
+  /// In en, this message translates to:
+  /// **'These clips can\'t be joined: they were recorded with different video settings. Export them as a ZIP instead.'**
+  String get viewerClipsIncompatible;
+
+  /// No description provided for @viewerExportJoinedDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'One video (download)'**
+  String get viewerExportJoinedDownload;
+
+  /// No description provided for @viewerExportZipDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'ZIP with separate videos (download)'**
+  String get viewerExportZipDownload;
+
   /// No description provided for @libraryTitle.
   ///
   /// In en, this message translates to:

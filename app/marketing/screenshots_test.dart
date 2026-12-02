@@ -345,6 +345,9 @@ class _PhotoClip implements StoredClip {
   Future<void> download(String fileName) async {}
 
   @override
+  Future<Uint8List> readBytes() async => Uint8List(0);
+
+  @override
   Future<Uint8List?> thumbnail() async => image;
 
   @override

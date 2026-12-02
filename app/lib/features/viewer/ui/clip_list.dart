@@ -9,6 +9,8 @@ import '../../../core/ui/ir_colors.dart';
 import '../../../core/ui/ir_widgets.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../library/library_providers.dart';
+import '../clips/clip_batch_export.dart';
+import '../clips/clip_export.dart';
 import '../clips/clip_transfers.dart';
 import '../tags/tag_widgets.dart';
 import '../tags/tags.dart';
@@ -96,39 +98,169 @@ final recentSaveProvider = NotifierProvider<RecentSaveNotifier, RecentSave?>(Rec
 
 /// Newest first, with filter chips by tag (and their counts) on top. On Android a resumed session
 /// also lists the clips saved into it before ([liveClipsProvider]).
-class ClipList extends ConsumerWidget {
+///
+/// Without a library (web) the list can also select clips and export them at once, joined into
+/// one video or as a ZIP, as a download; Android does that from the library instead.
+class ClipList extends ConsumerStatefulWidget {
   const ClipList({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ClipList> createState() => _ClipListState();
+}
+
+class _ClipListState extends ConsumerState<ClipList> {
+  /// Request ids of the selected clips; null when not selecting.
+  Set<String>? _selected;
+  bool _exporting = false;
+
+  static bool _selectable(SessionClip c) => c.phase == SessionClipPhase.ready && c.stored != null;
+
+  void _toggle(String requestId) => setState(() {
+    final selected = _selected ??= {};
+    if (!selected.remove(requestId)) selected.add(requestId);
+  });
+
+  /// Exports [selected] (the selected clips the list shows), oldest first, joined into one video
+  /// or as a ZIP (asks which).
+  Future<void> _export(List<SessionClip> clips, Set<String> selected) async {
+    final l10n = AppLocalizations.of(context);
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const ValueKey('clips-export-joined'),
+              leading: const Icon(Icons.movie_outlined),
+              title: Text(l10n.viewerExportJoinedDownload),
+              onTap: () => Navigator.of(context).pop(0),
+            ),
+            ListTile(
+              key: const ValueKey('clips-export-zip'),
+              leading: const Icon(Icons.folder_zip_outlined),
+              title: Text(l10n.viewerExportZipDownload),
+              onTap: () => Navigator.of(context).pop(1),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    final picked = [
+      for (final c in clips)
+        if (selected.contains(c.requestId) && _selectable(c)) c,
+    ]..sort((a, b) => a.requestedAt.compareTo(b.requestedAt));
+    if (picked.isEmpty) return;
+    final tags = {for (final c in picked) c.requestId: ref.read(clipTagProvider(c.requestId))};
+    final onlyTag = tags.values.toSet().length == 1 ? tags.values.first : null;
+    final base = _safeFileName(
+      [clipFileName(picked.first).replaceAll('.mp4', ''), ?onlyTag?.label(l10n)].join(' - '),
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _exporting = true);
+    messenger.showSnackBar(SnackBar(content: Text(l10n.libraryExporting), duration: const Duration(minutes: 5)));
+    ClipExportResult result;
+    try {
+      result = choice == 0
+          ? await ClipBatchExport.downloadJoined([for (final c in picked) c.stored!], '$base.mp4')
+          : await ClipBatchExport.downloadZip([
+              for (final c in picked)
+                (clip: c.stored!, name: '${_safeFileName(clipName(l10n, tags[c.requestId], c.requestedAt))}.mp4'),
+            ], '$base.zip');
+    } catch (_) {
+      result = ClipExportResult.failed;
+    }
+    messenger.hideCurrentSnackBar();
+    if (!mounted) return;
+    setState(() {
+      _exporting = false;
+      if (result == ClipExportResult.done) _selected = null;
+    });
+    final message = switch (result) {
+      ClipExportResult.done => null,
+      ClipExportResult.incompatible => l10n.viewerClipsIncompatible,
+      _ => l10n.viewerClipExportFailed,
+    };
+    if (message != null) messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final c = context.ir;
     final clips = ref.watch(liveClipsProvider);
     final clipTags = ref.watch(clipTagsProvider);
     final inUse = tagsInUse(clips, clipTags, ref.watch(tagsProvider));
-    final selected = ref.watch(clipFilterProvider);
+    final selectedTag = ref.watch(clipFilterProvider);
     // A filter whose tag is no longer on any clip falls back to "All", and is cleared for good:
     // otherwise tagging a later clip would silently switch it back on.
-    final filter = inUse.any((t) => t.id == selected) ? selected : null;
-    if (selected != null && filter == null) {
+    final filter = inUse.any((t) => t.id == selectedTag) ? selectedTag : null;
+    if (selectedTag != null && filter == null) {
       Future.microtask(() => ref.read(clipFilterProvider.notifier).select(null));
     }
     final shown = filterClips(clips, clipTags, filter);
     final small = TextStyle(fontSize: 13, color: c.muted);
     void select(String? id) => ref.read(clipFilterProvider.notifier).select(id);
     int count(String id) => clips.where((x) => clipTags[x.requestId] == id).length;
-    return LayoutBuilder(
-      // A very short list (broadcast mode on a small phone) keeps its room for the clips.
-      builder: (context, box) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    // Batch export: web only (Android has the library), and only with two clips to put together.
+    final ready = [
+      for (final x in shown)
+        if (_selectable(x)) x.requestId,
+    ];
+    final canBatch = !ref.watch(libraryEnabledProvider) && clips.where(_selectable).length >= 2;
+    final selection = canBatch ? _selected?.where(ready.contains).toSet() : null;
+    if (_selected != null && selection == null) {
+      Future.microtask(() {
+        if (mounted) setState(() => _selected = null);
+      });
+    }
+    final selecting = selection != null;
+
+    final Widget? header;
+    if (selection != null) {
+      header = Row(
+        key: const ValueKey('clips-selection-bar'),
         children: [
-          if (inUse.isNotEmpty && box.maxHeight >= 120)
-            SizedBox(
-              height: 52,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                children: [
+          IconButton(
+            key: const ValueKey('clips-select-cancel'),
+            tooltip: MaterialLocalizations.of(context).cancelButtonLabel,
+            icon: const Icon(Icons.close),
+            onPressed: () => setState(() => _selected = null),
+          ),
+          Expanded(
+            child: Text(
+              l10n.librarySelected(selection.length),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('clips-select-all'),
+            tooltip: l10n.librarySelectAll,
+            icon: const Icon(Icons.select_all),
+            onPressed: () => setState(() => _selected = {...ready}),
+          ),
+          const SizedBox(width: 4),
+          FilledButton.icon(
+            key: const ValueKey('clips-export'),
+            onPressed: selection.isEmpty || _exporting ? null : () => _export(clips, selection),
+            icon: const Icon(Icons.download, size: 18),
+            label: Text(l10n.libraryExport),
+          ),
+          const SizedBox(width: 8),
+        ],
+      );
+    } else if (inUse.isNotEmpty || canBatch) {
+      header = Row(
+        children: [
+          Expanded(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              children: [
+                if (inUse.isNotEmpty) ...[
                   IrFilterChip(
                     key: const ValueKey('filter-all'),
                     label: l10n.viewerFilterAll,
@@ -150,29 +282,78 @@ class ClipList extends ConsumerWidget {
                       ),
                     ),
                 ],
+              ],
+            ),
+          ),
+          if (canBatch)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 12),
+              child: OutlinedButton(
+                key: const ValueKey('clips-select'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  side: BorderSide(color: c.lineStrong),
+                ),
+                onPressed: () => setState(() => _selected = {}),
+                child: Text(l10n.libSelect),
               ),
             ),
+        ],
+      );
+    } else {
+      header = null;
+    }
+
+    return LayoutBuilder(
+      // A very short list (broadcast mode on a small phone) keeps its room for the clips.
+      builder: (context, box) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (header != null && (selecting || box.maxHeight >= 120)) SizedBox(height: 52, child: header),
           Expanded(
             child: clips.isEmpty
                 ? _Empty(web: kIsWeb)
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
                     itemCount: shown.length + (kIsWeb ? 1 : 0),
-                    itemBuilder: (context, i) => i < shown.length
-                        ? Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: _Deletable(key: ValueKey(shown[i].requestId), clip: shown[i]),
-                          )
-                        : Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Text(l10n.viewerSessionOnlyNotice, style: small, textAlign: TextAlign.center),
-                          ),
+                    itemBuilder: (context, i) {
+                      if (i >= shown.length) {
+                        return Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(l10n.viewerSessionOnlyNotice, style: small, textAlign: TextAlign.center),
+                        );
+                      }
+                      final clip = shown[i];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: selection != null
+                            ? ClipTile(
+                                key: ValueKey(clip.requestId),
+                                clip: clip,
+                                selecting: true,
+                                selection: _selectable(clip)
+                                    ? (
+                                        selected: selection.contains(clip.requestId),
+                                        onToggle: () => _toggle(clip.requestId),
+                                      )
+                                    : null,
+                              )
+                            : _Deletable(key: ValueKey(clip.requestId), clip: clip),
+                      );
+                    },
                   ),
           ),
         ],
       ),
     );
   }
+}
+
+/// [name] without the characters file systems reject.
+String _safeFileName(String name) {
+  final s = name.replaceAll(RegExp(r'[\\/:*?"<>|]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  return s.isEmpty ? 'instantreplay' : s;
 }
 
 /// No clips yet: an icon, one line and a hint.
@@ -287,9 +468,17 @@ void deleteClipWithUndo(BuildContext context, WidgetRef ref, SessionClip clip) {
 /// and state in mono, a visible tag button and a play button. Tap to review; long-press or the
 /// tag button to change the tag. The newest save is highlighted for a moment.
 class ClipTile extends ConsumerWidget {
-  const ClipTile({super.key, required this.clip});
+  const ClipTile({super.key, required this.clip, this.selecting = false, this.selection});
 
   final SessionClip clip;
+
+  /// The list is selecting: a tap selects instead of opening, and the row's buttons give way to a
+  /// checkbox.
+  final bool selecting;
+
+  /// While selecting: whether this clip is selected, and what a tap does. Null for a clip that
+  /// cannot be selected (not ready yet).
+  final ({bool selected, VoidCallback onToggle})? selection;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -319,7 +508,8 @@ class ClipTile extends ConsumerWidget {
     };
     final stored = clip.stored;
     void changeTag() => showClipTagPicker(context, clip.requestId);
-    final open = clipOpener(context, ref, clip);
+    final open = selecting ? selection?.onToggle : clipOpener(context, ref, clip);
+    final selected = selection?.selected ?? false;
     final still = MediaQuery.of(context).disableAnimations;
     return LayoutBuilder(
       builder: (context, box) {
@@ -332,21 +522,26 @@ class ClipTile extends ConsumerWidget {
           duration: still ? Duration.zero : const Duration(milliseconds: 600),
           curve: Curves.easeOut,
           decoration: BoxDecoration(
-            color: fresh ? c.signalSoft : c.surface,
+            color: fresh || selected ? c.signalSoft : c.surface,
             borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: fresh ? c.signal : c.line),
+            border: Border.all(color: fresh || selected ? c.signal : c.line),
           ),
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
               borderRadius: BorderRadius.circular(4),
               onTap: open,
-              onLongPress: changeTag,
+              onLongPress: selecting ? selection?.onToggle : changeTag,
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(6, 6, 4, 6),
                 child: Row(
                   children: [
-                    _Thumbnail(clip: clip, tag: tag, width: roomy ? 96 : (playButton ? 80 : 64), playIcon: !playButton),
+                    _Thumbnail(
+                      clip: clip,
+                      tag: tag,
+                      width: roomy ? 96 : (playButton ? 80 : 64),
+                      playIcon: !playButton && !selecting,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -400,6 +595,13 @@ class ClipTile extends ConsumerWidget {
                         ],
                       ),
                     ),
+                    if (selecting)
+                      Checkbox(
+                        key: ValueKey('clip-select-${clip.requestId}'),
+                        value: selected,
+                        onChanged: selection == null ? null : (_) => selection!.onToggle(),
+                      )
+                    else ...[
                     if (clip.phase == SessionClipPhase.failed &&
                         clip.failure != ClipFailure.expired &&
                         clip.clipId != null)
@@ -443,6 +645,7 @@ class ClipTile extends ConsumerWidget {
                           ),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),

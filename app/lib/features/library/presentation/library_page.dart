@@ -370,6 +370,7 @@ class _SessionClipsPageState extends ConsumerState<SessionClipsPage> {
       ClipExportResult.denied => l10n.viewerClipGalleryDenied,
       ClipExportResult.noSpace => l10n.viewerClipExportNoSpace,
       ClipExportResult.failed => l10n.viewerClipExportFailed,
+      ClipExportResult.incompatible => l10n.viewerClipsIncompatible,
     };
     if (message != null) messenger.showSnackBar(SnackBar(content: Text(message)));
   }

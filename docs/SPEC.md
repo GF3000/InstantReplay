@@ -23,7 +23,7 @@
 | D12 | Video | Configurable: **1080p30 at 12 Mbps default**; 1080p30 at 8 Mbps (a third less storage), 720p30 or 1080p60 optional; the Camera remembers the last choice; a profile is offered only if the camera supports it in a regular session. H.264 only. |
 | D13 | Analysis | Speed (0.25/0.5/1x), frame stepping, **non-destructive trim**, **telestrator burned into exported video as freeze-frame + drawing for N s**. |
 | D14 | Export | Single clip: save to gallery + system share (native). Download (web). |
-| D15 | Web | Live view + save + review of **current session only** (IndexedDB, volatile) + download MP4. No gallery/share/trim/telestrator. |
+| D15 | Web | Live view + save + review of **current session only** (in memory, volatile) + download MP4, several clips joined into one MP4 or as a ZIP, and the telestrator on the paused frame. No gallery/share/trim/library. |
 | D16 | Network | Viewer hotspot and travel router both supported; no assumption. |
 | D17 | Camera control | Framing/setup on the Camera device, then dimmed "operating" mode; remote settings from the Viewer. |
 | D18 | Tags | Per-sport templates, editable, JSON import/export. |
@@ -297,7 +297,9 @@ Built from the same Flutter codebase (`flutter build web`), bundled inside the A
 | Frame stepping | ✅ | Exact: frame timestamps from the clip (§5.5); `requestVideoFrameCallback` tells which frame is on screen |
 | Storage | 🟡 | IndexedDB, current session only; may be evicted (Safari). Banner says so |
 | Download | ✅ | `?format=mp4` progressive → `<a download>` |
-| Gallery / share / trim / telestrator / library / remote camera settings | ❌ | Hidden via `Capabilities` |
+| Batch export | ✅ | Select clips in the list → one MP4 (fMP4 fragments joined in Dart, no re-encode; clips with other video settings are refused) or an uncompressed ZIP, as a download |
+| Telestrator | ✅ | Drawing on the paused frame, as on Android (not saved, not exported) |
+| Gallery / share / trim / library / remote camera settings | ❌ | Hidden via `Capabilities` |
 | Screen wake | 🟡 | While a review is paused: Wake Lock on HTTPS, otherwise a hidden looping muted copy of the clip |
 
 Build requirements:
