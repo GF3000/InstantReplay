@@ -14,6 +14,12 @@ name: Release
 #   ANDROID_KEYSTORE_PASSWORD
 #   ANDROID_KEY_ALIAS
 #   ANDROID_KEY_PASSWORD
+#
+# Google Play: a tag build also builds the AAB (versionCode 5000 + the pubspec build number, so
+# Play builds beat the GitHub APKs) and uploads it as a *draft* to the closed testing track, to be
+# sent for review in Play Console. Skipped without this secret:
+#   PLAY_SERVICE_ACCOUNT_JSON  key of play-publisher@compact-surfer-309816.iam.gserviceaccount.com
+#                              (Play Console: InstantReplay only, release to testing tracks)
 
 on:
   push:
@@ -24,6 +30,9 @@ env:
   FLUTTER_VERSION: 3.44.1
   # SHA-256 of the InstantReplay release certificate. Not a secret: anyone can read it from an APK.
   EXPECTED_CERT_SHA256: 29e12ce265d32d7616ae6d838799c338f671cdee495af89073d6a06bd9d5a5d7
+  PLAY_PACKAGE: dev.guillermofranco.instantreplay
+  # "Prueba cerrada - Alpha" in Play Console.
+  PLAY_TRACK: alpha
 
 jobs:
   apk:
@@ -128,3 +137,34 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" dist/*.apk --draft --generate-notes --title "InstantReplay $GITHUB_REF_NAME"
           fi
+
+      - name: Build the Google Play AAB
+        id: aab
+        if: github.ref_type == 'tag'
+        env:
+          HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "$HAS_PLAY" != true ]; then
+            echo "No PLAY_SERVICE_ACCOUNT_JSON secret: not uploading to Google Play."
+            exit 0
+          fi
+          build="$(grep '^version:' app/pubspec.yaml | cut -d+ -f2)"
+          retry() { "$@" || { echo "::warning::Retrying: $*"; sleep 30; "$@"; }; }
+          retry bash tool/build_apk.sh --release --appbundle "--build-number=$((5000 + build))"
+          aab=app/build/app/outputs/bundle/release/app-release.aab
+          ls -lh "$aab"
+          echo "file=$aab" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to the Google Play closed test (draft)
+        if: steps.aab.outputs.file != ''
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ env.PLAY_PACKAGE }}
+          releaseFiles: ${{ steps.aab.outputs.file }}
+          releaseName: ${{ github.ref_name }}
+          track: ${{ env.PLAY_TRACK }}
+          status: draft
