@@ -39,8 +39,8 @@ abstract class StoredClip {
   /// The whole MP4, for exports that build a new file from several clips.
   Future<Uint8List> readBytes();
 
-  /// A small JPEG of a frame about 1 s in, for the clip list; null where frames cannot be grabbed
-  /// (Android until the native library lands).
+  /// A small JPEG of one frame, for the clip list and the library: about 1 s in on web, near the
+  /// end (where the play is) on Android; null where frames cannot be grabbed.
   Future<Uint8List?> thumbnail();
 
   /// Frees the object URL or deletes the temp file. Library clips stay on disk.

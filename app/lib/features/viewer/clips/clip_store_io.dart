@@ -1,6 +1,7 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 
@@ -68,15 +69,44 @@ class FileStoredClip implements StoredClip {
   @override
   Future<Uint8List> readBytes() => file.readAsBytes();
 
-  // video_player cannot hand out frames; the list shows a placeholder until the native library.
+  /// Grabbed once by the platform (Android) into a JPEG beside the clip, then read from there.
   @override
-  Future<Uint8List?> thumbnail() async => null;
+  Future<Uint8List?> thumbnail() async {
+    final jpg = File(clipThumbnailPath(file.path));
+    try {
+      if (!await jpg.exists()) {
+        await _thumbnails.invokeMethod<void>('grab', {'input': file.path, 'output': jpg.path, 'width': 320});
+      }
+      return await jpg.readAsBytes();
+    } on MissingPluginException {
+      return null; // Tests and desktop: no frame grabber.
+    } catch (e) {
+      debugPrint('No thumbnail for $clipId: $e');
+      return null;
+    }
+  }
 
   @override
   Future<void> release() async {
-    if (temporary && await file.exists()) await file.delete();
+    if (!temporary) return;
+    for (final f in [file, File(clipThumbnailPath(file.path))]) {
+      if (await f.exists()) await f.delete();
+    }
   }
+
+  // One object per file as far as the thumbnail cache is concerned.
+  @override
+  bool operator ==(Object other) => other is FileStoredClip && other.file.path == file.path && other.length == length;
+
+  @override
+  int get hashCode => Object.hash(file.path, length);
 }
+
+const _thumbnails = MethodChannel('instant_replay/thumbnail');
+
+/// `…/<clipId>.mp4` → `…/<clipId>.jpg`.
+String clipThumbnailPath(String clipPath) =>
+    clipPath.endsWith('.mp4') ? '${clipPath.substring(0, clipPath.length - 4)}.jpg' : '$clipPath.jpg';
 
 /// A library clip opened from its path, for review.
 StoredClip openStoredClip(String clipId, String path, int length) => FileStoredClip(clipId, File(path), length);

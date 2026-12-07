@@ -485,6 +485,7 @@ class ClipTile extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final c = context.ir;
     final tag = ref.watch(clipTagProvider(clip.requestId));
+    final details = ref.watch(clipDetailsOfProvider(clip.requestId));
     final fresh = ref.watch(recentSaveProvider.select((r) => r?.requestId == clip.requestId));
     final (state, stateColor) = switch (clip.phase) {
       SessionClipPhase.requesting => (l10n.viewerClipRequesting, c.muted),
@@ -558,6 +559,14 @@ class ClipTile extends ConsumerWidget {
                               color: tag == null ? c.muted : c.text,
                             ),
                           ),
+                          if (!details.isEmpty)
+                            Text(
+                              [?details.player, ?details.note].join(' · '),
+                              key: ValueKey('clip-details-${clip.requestId}'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c.text),
+                            ),
                           const SizedBox(height: 2),
                           Row(
                             children: [

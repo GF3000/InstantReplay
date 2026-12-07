@@ -182,6 +182,7 @@ class LibraryCatalog implements ClipCatalog {
 final liveLibrarySyncProvider = Provider.autoDispose<void>((ref) {
   if (!ref.watch(libraryEnabledProvider)) return;
   final inLibrary = ref.watch(_libraryClipTagsProvider);
+  final detailsInLibrary = ref.watch(_libraryClipDetailsProvider);
   final seeded = <String>{};
   ref.listen<String?>(activeSessionProvider.select((s) => s?.id), (_, sessionId) {
     if (sessionId == null || !seeded.add(sessionId)) return;
@@ -192,6 +193,9 @@ final liveLibrarySyncProvider = Provider.autoDispose<void>((ref) {
         final tags = {for (final e in entries) e.clip.requestId ?? e.clip.id: ?e.tagIds.firstOrNull};
         inLibrary.addAll(tags);
         ref.read(clipTagsProvider.notifier).seed(tags);
+        final details = {for (final e in entries) e.clip.requestId ?? e.clip.id: clipDetailsOf(e.clip)};
+        detailsInLibrary.addAll(details);
+        ref.read(clipDetailsProvider.notifier).seed(details);
       } catch (e) {
         debugPrint('Could not read the tags of session $sessionId: $e');
       }
@@ -213,6 +217,9 @@ final liveLibrarySyncProvider = Provider.autoDispose<void>((ref) {
           if (await writeClipTag(ref, c.requestId, clipId: clipId)) {
             inLibrary[c.requestId] = ref.read(clipTagsProvider)[c.requestId];
           }
+          if (await writeClipDetails(ref, c.requestId, clipId: clipId)) {
+            detailsInLibrary[c.requestId] = ref.read(clipDetailsProvider)[c.requestId] ?? const ClipDetails();
+          }
         } catch (e) {
           debugPrint('Could not update clip $clipId: $e');
         }
@@ -222,11 +229,22 @@ final liveLibrarySyncProvider = Provider.autoDispose<void>((ref) {
   ref.watch(clipLabelWriterProvider);
 });
 
-/// Writes tag changes to clips already in the library (live or reviewed from the library), by
-/// request id.
+/// Writes tag, player and note changes to clips already in the library (live or reviewed from the
+/// library), by request id.
 final clipLabelWriterProvider = Provider.autoDispose<void>((ref) {
   if (!ref.watch(libraryEnabledProvider)) return;
   final inLibrary = ref.watch(_libraryClipTagsProvider);
+  final detailsInLibrary = ref.watch(_libraryClipDetailsProvider);
+  ref.listen<Map<String, ClipDetails>>(clipDetailsProvider, (before, after) {
+    for (final requestId in {...after.keys, ...?before?.keys}) {
+      final details = after[requestId] ?? const ClipDetails();
+      if ((before?[requestId] ?? const ClipDetails()) == details) continue;
+      if (detailsInLibrary[requestId] == details) continue;
+      unawaited(() async {
+        if (await writeClipDetails(ref, requestId)) detailsInLibrary[requestId] = details;
+      }());
+    }
+  });
   ref.listen<Map<String, String>>(clipTagsProvider, (before, after) {
     for (final requestId in {...after.keys, ...?before?.keys}) {
       final tagId = after[requestId];
@@ -239,6 +257,42 @@ final clipLabelWriterProvider = Provider.autoDispose<void>((ref) {
     }
   });
 });
+
+/// The player and note each clip has in the library as far as this screen knows, by request id.
+final _libraryClipDetailsProvider = Provider.autoDispose<Map<String, ClipDetails>>((_) => {});
+
+/// Puts the player and note of library clips in memory, for the review and the clip sheet,
+/// without writing them back.
+void loadLibraryDetails(Reader read, Iterable<ClipEntry> entries) {
+  final known = read(_libraryClipDetailsProvider);
+  final details = read(clipDetailsProvider.notifier);
+  for (final e in entries) {
+    final key = e.clip.requestId ?? e.clip.id;
+    final d = clipDetailsOf(e.clip);
+    known[key] = d;
+    details.set(key, d);
+  }
+}
+
+/// The player and note of a library clip.
+ClipDetails clipDetailsOf(ClipRow c) => ClipDetails.of(player: c.player, note: c.notes);
+
+/// Copies the in-memory player and note of request [requestId] to its library clip, if stored.
+/// True when written.
+Future<bool> writeClipDetails(Ref ref, String requestId, {String? clipId}) async {
+  final db = ref.read(libraryDatabaseProvider);
+  // The map itself: a derived provider may not have caught up inside a listener.
+  final details = ref.read(clipDetailsProvider)[requestId] ?? const ClipDetails();
+  try {
+    final id = clipId ?? await db.clipIdForRequest(requestId);
+    if (id == null) return false;
+    await db.setClipDetails(id, player: details.player, note: details.note);
+    return true;
+  } catch (e) {
+    debugPrint('Could not save the player and note of $requestId: $e');
+    return false;
+  }
+}
 
 /// The tag each clip has in the library as far as this screen knows (read from it or written to
 /// it), by request id; lets [clipLabelWriterProvider] skip writes that change nothing.
@@ -329,6 +383,13 @@ final liveClipsProvider = Provider.autoDispose<List<SessionClip>>((ref) {
   return merged;
 });
 
+/// Players already named in the live screen's clips (this session), most used first.
+final livePlayersProvider = Provider.autoDispose<List<String>>((ref) {
+  final clips = ref.watch(liveClipsProvider);
+  final details = ref.watch(clipDetailsProvider);
+  return rankPlayers([for (final c in clips) details[c.requestId]?.player]);
+});
+
 // endregion
 
 // region Library screens
@@ -365,13 +426,14 @@ Future<ClipLabelChoices?> libraryLabelChoices(Reader read, String sessionId) asy
   final active = read(activeSessionProvider);
   if (active?.id == sessionId) return null;
   final db = read(libraryDatabaseProvider);
+  final players = rankPlayers([for (final e in await db.watchSessionClips(sessionId).first) e.clip.player]);
   // Read the session again: its template may have been deleted since the screen got the row.
   final templateId = (await db.session(sessionId))?.templateId;
-  if (templateId == null) return const ClipLabelChoices();
+  if (templateId == null) return ClipLabelChoices(players: players);
   // Same template as the live session: its tags may carry edits not yet written.
-  if (active != null && active.templateId == templateId) return ClipLabelChoices(tags: active.tags);
+  if (active != null && active.templateId == templateId) return ClipLabelChoices(tags: active.tags, players: players);
   final content = await db.templateContent(templateId);
-  return ClipLabelChoices(tags: [for (final t in content?.tags ?? const <TagRow>[]) tagLabel(t)]);
+  return ClipLabelChoices(tags: [for (final t in content?.tags ?? const <TagRow>[]) tagLabel(t)], players: players);
 }
 
 /// Deletes clips and their files.

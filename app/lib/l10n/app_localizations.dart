@@ -2753,7 +2753,7 @@ abstract class AppLocalizations {
   /// No description provided for @reviewChangeTag.
   ///
   /// In en, this message translates to:
-  /// **'Change tag'**
+  /// **'Tag & note'**
   String get reviewChangeTag;
 
   /// No description provided for @reviewExport.
@@ -3109,6 +3109,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Saved · what was it?'**
   String get liveTagPanelTitle;
+
+  /// No description provided for @liveTagPanelDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Player / note'**
+  String get liveTagPanelDetails;
+
+  /// No description provided for @clipSheetDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get clipSheetDone;
+
+  /// No description provided for @clipPlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Player'**
+  String get clipPlayer;
+
+  /// No description provided for @clipNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get clipNote;
+
+  /// No description provided for @clipClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get clipClear;
+
+  /// No description provided for @libSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search player, note or tag'**
+  String get libSearchHint;
+
+  /// No description provided for @libColTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get libColTime;
+
+  /// No description provided for @libColTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag'**
+  String get libColTag;
+
+  /// No description provided for @libColPlayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Player'**
+  String get libColPlayer;
+
+  /// No description provided for @libColNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get libColNote;
+
+  /// No description provided for @libNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No clips match'**
+  String get libNoMatches;
+
+  /// No description provided for @libClearFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get libClearFilters;
+
+  /// No description provided for @libEditDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag, player and note'**
+  String get libEditDetails;
+
+  /// No description provided for @libSortBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by {column}'**
+  String libSortBy(String column);
 
   /// No description provided for @livePlayClip.
   ///

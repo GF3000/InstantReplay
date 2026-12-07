@@ -1014,7 +1014,7 @@
   "youtubeShare": "Share",
   "reviewDraw": "Draw",
   "reviewDrawActive": "Drawing on",
-  "reviewChangeTag": "Change tag",
+  "reviewChangeTag": "Tag & note",
   "reviewExport": "Export",
   "reviewMore": "More",
   "reviewAirSend": "Air replay",
@@ -1118,6 +1118,27 @@
   "liveRestart": "Restart",
   "liveClipsEmptyHint": "Tap Save play right after a good moment.",
   "liveTagPanelTitle": "Saved · what was it?",
+  "liveTagPanelDetails": "Player / note",
+  "clipSheetDone": "Done",
+  "clipPlayer": "Player",
+  "clipNote": "Note",
+  "clipClear": "Clear",
+  "libSearchHint": "Search player, note or tag",
+  "libColTime": "Time",
+  "libColTag": "Tag",
+  "libColPlayer": "Player",
+  "libColNote": "Note",
+  "libNoMatches": "No clips match",
+  "libClearFilters": "Clear filters",
+  "libEditDetails": "Tag, player and note",
+  "libSortBy": "Sort by {column}",
+  "@libSortBy": {
+    "placeholders": {
+      "column": {
+        "type": "String"
+      }
+    }
+  },
   "livePlayClip": "Watch",
   "liveTeams": "{home} vs {away}",
   "@liveTeams": {
