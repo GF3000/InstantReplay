@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ui/ir_colors.dart';
 import '../../../core/ui/ir_widgets.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../library/library_providers.dart';
 import 'tag_editor_page.dart';
 import 'tags.dart';
 
@@ -81,77 +82,183 @@ class _ColourBar extends StatelessWidget {
   );
 }
 
-/// Sheet to choose the tag of clip [requestId] (or none). [choices] replaces the active session's
-/// tags for a clip of another session (library review); that template is not editable from here.
-Future<void> showClipTagPicker(BuildContext context, String requestId, {ClipLabelChoices? choices}) =>
+/// Sheet to choose the tag of clip [requestId] (or none) and to note who the play is about and
+/// what happened. [choices] replaces the active session's tags and players for a clip of another
+/// session (library review); that template is not editable from here.
+///
+/// Picking a tag closes it, like "Done"; what was typed is kept however it closes.
+/// [focusPlayer] puts the cursor in the player field (the live panel's "Player / note").
+Future<void> showClipTagPicker(
+  BuildContext context,
+  String requestId, {
+  ClipLabelChoices? choices,
+  bool focusPlayer = false,
+}) =>
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      constraints: BoxConstraints(maxWidth: 560, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
-      builder: (context) => Consumer(
-        builder: (context, ref, _) {
-          final l10n = AppLocalizations.of(context);
-          final c = context.ir;
-          final List<ViewerTag> tags = choices?.tags ?? ref.watch(tagsProvider);
-          final current = ref.watch(clipTagsProvider.select((m) => m[requestId]));
-          void set(String? id) {
-            ref.read(clipTagsProvider.notifier).set(requestId, id);
-            Navigator.of(context).pop();
-          }
+      constraints: BoxConstraints(maxWidth: 560, maxHeight: MediaQuery.sizeOf(context).height * 0.9),
+      builder: (context) => _ClipSheet(requestId: requestId, choices: choices, focusPlayer: focusPlayer),
+    );
 
-          // Scrolls when a big template does not fit (a phone in landscape).
-          return SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(l10n.viewerClipChangeTag, style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final t in tags) TagButton(tag: t, selected: t.id == current, onPressed: () => set(t.id)),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(72, 48),
-                          side: BorderSide(
-                            color: current == null ? c.signal : c.lineStrong,
-                            width: current == null ? 2 : 1,
-                          ),
-                          backgroundColor: current == null ? c.signalSoft : null,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                        ),
-                        onPressed: () => set(null),
-                        icon: Icon(Icons.label_off_outlined, color: c.muted),
-                        label: Text(l10n.viewerClipNoTag),
-                      ),
-                    ],
+class _ClipSheet extends ConsumerStatefulWidget {
+  const _ClipSheet({required this.requestId, required this.choices, required this.focusPlayer});
+
+  final String requestId;
+  final ClipLabelChoices? choices;
+  final bool focusPlayer;
+
+  @override
+  ConsumerState<_ClipSheet> createState() => _ClipSheetState();
+}
+
+class _ClipSheetState extends ConsumerState<_ClipSheet> {
+  late final ClipDetailsNotifier _details;
+  late final ClipDetails _initial;
+  late final TextEditingController _player;
+  late final TextEditingController _note;
+
+  @override
+  void initState() {
+    super.initState();
+    _details = ref.read(clipDetailsProvider.notifier);
+    _initial = ref.read(clipDetailsOfProvider(widget.requestId));
+    _player = TextEditingController(text: _initial.player)..addListener(() => setState(() {}));
+    _note = TextEditingController(text: _initial.note);
+  }
+
+  @override
+  void dispose() {
+    // Saved however the sheet closes: a tag, Done, a swipe down or Back. Providers cannot change
+    // while the tree is being torn down, so just after.
+    final details = ClipDetails.of(player: _player.text, note: _note.text);
+    if (details != _initial) {
+      final (notifier, requestId) = (_details, widget.requestId);
+      Future.microtask(() => notifier.set(requestId, details));
+    }
+    _player.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _setTag(String? id) {
+    ref.read(clipTagsProvider.notifier).set(widget.requestId, id);
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final c = context.ir;
+    final choices = widget.choices;
+    final List<ViewerTag> tags = choices?.tags ?? ref.watch(tagsProvider);
+    final current = ref.watch(clipTagsProvider.select((m) => m[widget.requestId]));
+    final List<String> players = choices?.players ?? ref.watch(livePlayersProvider);
+    final suggestions = matchPlayers(players, _player.text).take(12).toList();
+    // Scrolls when a big template does not fit (a phone in landscape), and above the keyboard.
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [
+              Expanded(child: Text(l10n.viewerClipChangeTag, style: Theme.of(context).textTheme.titleLarge)),
+              TextButton(
+                key: const ValueKey('clip-sheet-done'),
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(l10n.clipSheetDone),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final t in tags) TagButton(tag: t, selected: t.id == current, onPressed: () => _setTag(t.id)),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(72, 48),
+                    side: BorderSide(color: current == null ? c.signal : c.lineStrong, width: current == null ? 2 : 1),
+                    backgroundColor: current == null ? c.signalSoft : null,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
                   ),
-                  const SizedBox(height: 8),
-                  if (choices == null)
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: TextButton.icon(
-                        onPressed: () {
-                          final navigator = Navigator.of(context);
-                          navigator.pop();
-                          navigator.push(TagEditorPage.route());
-                        },
-                        icon: const Icon(Icons.edit),
-                        label: Text(l10n.viewerTagsEdit),
-                      ),
-                    ),
-                ],
+                  onPressed: () => _setTag(null),
+                  icon: Icon(Icons.label_off_outlined, color: c.muted),
+                  label: Text(l10n.viewerClipNoTag),
+                ),
+              ],
+            ),
+            if (choices == null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  onPressed: () {
+                    final navigator = Navigator.of(context);
+                    navigator.pop();
+                    navigator.push(TagEditorPage.route());
+                  },
+                  icon: const Icon(Icons.edit),
+                  label: Text(l10n.viewerTagsEdit),
+                ),
+              )
+            else
+              const SizedBox(height: 16),
+            TextField(
+              key: const ValueKey('clip-player'),
+              controller: _player,
+              autofocus: widget.focusPlayer,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              maxLength: 40,
+              decoration: InputDecoration(
+                labelText: l10n.clipPlayer,
+                prefixIcon: const Icon(Icons.person_outline),
+                counterText: '',
+                suffixIcon: _player.text.isEmpty
+                    ? null
+                    : IconButton(tooltip: l10n.clipClear, icon: const Icon(Icons.clear), onPressed: _player.clear),
               ),
             ),
-          );
-        },
+            // The session's players that fit what is typed: a tap fills the field.
+            if (suggestions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final p in suggestions)
+                      ActionChip(
+                        key: ValueKey('clip-player-suggestion-$p'),
+                        avatar: const Icon(Icons.person, size: 18),
+                        label: Text(p),
+                        onPressed: () => _player.value = TextEditingValue(
+                          text: p,
+                          selection: TextSelection.collapsed(offset: p.length),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('clip-note'),
+              controller: _note,
+              textCapitalization: TextCapitalization.sentences,
+              minLines: 1,
+              maxLines: 3,
+              maxLength: 140,
+              decoration: InputDecoration(labelText: l10n.clipNote, prefixIcon: const Icon(Icons.notes)),
+            ),
+          ],
+        ),
       ),
     );
+  }
+}
 
 /// After a save, a panel over the live view for [PostSaveTagBarNotifier.visibleFor] with an amber
 /// countdown and one key per tag (UX §3.2). [dropDown] (phone portrait): it drops from the top
@@ -231,23 +338,58 @@ class _Panel extends ConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.liveTagPanelTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                TextButton(
-                  key: const ValueKey('viewer-tag-panel-close'),
-                  style: TextButton.styleFrom(foregroundColor: c.muted),
-                  onPressed: bar.dismiss,
-                  child: Text(l10n.viewerClipNoTag, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                ),
-              ],
+            child: LayoutBuilder(
+              builder: (context, box) {
+                // The full sheet for this clip, cursor in the player field; the panel goes.
+                void details() {
+                  final requestId = ref.read(postSaveTagBarProvider);
+                  if (requestId == null) return;
+                  showClipTagPicker(context, requestId, focusPlayer: true);
+                  bar.dismiss();
+                }
+
+                // A narrow panel (phone) keeps the room for the title: the button is an icon.
+                final compact = box.maxWidth < 420;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.liveTagPanelTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    if (compact)
+                      IconButton(
+                        key: const ValueKey('viewer-tag-panel-details'),
+                        tooltip: l10n.liveTagPanelDetails,
+                        onPressed: details,
+                        icon: const Icon(Icons.edit_note),
+                      )
+                    else
+                      TextButton.icon(
+                        key: const ValueKey('viewer-tag-panel-details'),
+                        style: TextButton.styleFrom(foregroundColor: c.text),
+                        onPressed: details,
+                        icon: const Icon(Icons.edit_note, size: 22),
+                        label: Text(
+                          l10n.liveTagPanelDetails,
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    TextButton(
+                      key: const ValueKey('viewer-tag-panel-close'),
+                      style: TextButton.styleFrom(foregroundColor: c.muted),
+                      onPressed: bar.dismiss,
+                      child: Text(
+                        l10n.viewerClipNoTag,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
           Flexible(

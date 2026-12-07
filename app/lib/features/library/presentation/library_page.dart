@@ -8,6 +8,8 @@ import '../../../core/ui/ir_widgets.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../viewer/clips/clip_batch_export.dart';
 import '../../viewer/clips/clip_export.dart';
+import '../../viewer/clips/clip_store.dart';
+import '../../viewer/tags/tag_widgets.dart';
 import '../../viewer/tags/tags.dart';
 import '../../viewer/ui/clip_list.dart';
 import '../../viewer/ui/playlist_page.dart';
@@ -15,6 +17,7 @@ import '../../viewer/ui/review_page.dart';
 import '../data/library_database.dart';
 import '../labels.dart';
 import '../library_providers.dart';
+import 'session_clip_table.dart';
 import 'templates_page.dart';
 
 /// Library (SPEC §5.1.6), Android: sessions, newest first, filtered by kind. Tap to see the clips;
@@ -259,8 +262,9 @@ Future<bool> _confirm(BuildContext context, String message, String action) async
   return ok ?? false;
 }
 
-/// The clips of one session, newest first, in a grid, with a count per tag that doubles as the
-/// tag filter. "Select" (or a long-press) starts selecting for a batch export or delete.
+/// The clips of one session as a table (thumbnail, time, tag, player, note), newest first; the
+/// headings sort it. A search over player, note and tag, a count per tag and per player that
+/// double as filters. "Select" (or a long-press) starts selecting for a batch export or delete.
 class SessionClipsPage extends ConsumerStatefulWidget {
   const SessionClipsPage({super.key, required this.session});
 
@@ -275,7 +279,19 @@ class SessionClipsPage extends ConsumerStatefulWidget {
 
 class _SessionClipsPageState extends ConsumerState<SessionClipsPage> {
   String? _tag;
+
+  /// Lower case; null shows every player.
+  String? _player;
+  final _search = TextEditingController();
+  ClipColumn _sort = ClipColumn.time;
+  bool _ascending = false;
   final _selected = <String>{};
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   /// Selecting from the "Select" button, even with nothing picked yet.
   bool _selectMode = false;
@@ -299,13 +315,74 @@ class _SessionClipsPageState extends ConsumerState<SessionClipsPage> {
     if (mounted) _endSelection();
   }
 
-  /// Shows only clips tagged [tag] (all when null); a selection keeps only the clips still shown.
-  void _filter(String? tag, List<ClipEntry> clips) => setState(() {
-    _tag = tag;
-    if (tag != null) {
-      _selected.removeWhere((id) => !clips.any((e) => e.clip.id == id && e.tagIds.contains(tag)));
-    }
+  /// Applies a filter change; a selection keeps only the clips still shown.
+  void _filter(void Function() change, List<ClipEntry> clips, Map<String, ViewerTag> labels) => setState(() {
+    change();
+    final shown = {for (final e in _shown(clips, labels)) e.clip.id};
+    _selected.removeWhere((id) => !shown.contains(id));
   });
+
+  void _sortBy(ClipColumn column) => setState(() {
+    // Time starts newest first; the others A–Z.
+    _ascending = _sort == column ? !_ascending : column != ClipColumn.time;
+    _sort = column;
+  });
+
+  /// The clips the filters and the search let through, in the table's order.
+  List<ClipEntry> _shown(List<ClipEntry> clips, Map<String, ViewerTag> labels) {
+    final l10n = AppLocalizations.of(context);
+    final query = foldText(_search.text.trim());
+    String tagOf(ClipEntry e) => e.tagIds.map((id) => labels[id]?.label(l10n)).nonNulls.firstOrNull ?? '';
+    final shown = [
+      for (final e in clips)
+        if ((_tag == null || e.tagIds.contains(_tag)) &&
+            (_player == null || e.clip.player?.toLowerCase() == _player) &&
+            (query.isEmpty ||
+                [e.clip.player, e.clip.notes, e.clip.title, tagOf(e)].any((f) => f != null && foldText(f).contains(query))))
+          e,
+    ];
+    // Empty text sorts last whichever the direction; ties stay in time order.
+    int byText(String? a, String? b) {
+      final (x, y) = (a?.toLowerCase() ?? '', b?.toLowerCase() ?? '');
+      if (x.isEmpty != y.isEmpty) return x.isEmpty ? 1 : -1;
+      return _ascending ? x.compareTo(y) : y.compareTo(x);
+    }
+
+    int byTime(ClipEntry a, ClipEntry b) => _ascending || _sort != ClipColumn.time
+        ? a.clip.requestedAt.compareTo(b.clip.requestedAt)
+        : b.clip.requestedAt.compareTo(a.clip.requestedAt);
+    shown.sort((a, b) {
+      final primary = switch (_sort) {
+        ClipColumn.time => 0,
+        ClipColumn.tag => byText(tagOf(a), tagOf(b)),
+        ClipColumn.player => byText(a.clip.player, b.clip.player),
+        ClipColumn.note => byText(a.clip.notes, b.clip.notes),
+      };
+      return primary != 0 ? primary : byTime(a, b);
+    });
+    return shown;
+  }
+
+  /// The tag, player and note sheet for one clip, saved back through [clipLabelWriterProvider].
+  Future<void> _edit(ClipEntry e, Map<String, ViewerTag> labels) async {
+    final choices = await libraryLabelChoices(ref.read, widget.session.id);
+    if (!mounted) return;
+    final clips = ref.read(sessionClipsProvider(widget.session.id)).value ?? [e];
+    ref.read(knownLabelsProvider.notifier).addAll({
+      ...labels,
+      for (final l in [...?choices?.tags]) l.id: l,
+    });
+    loadLibraryDetails(ref.read, clips);
+    final clip = sessionClipFromEntry(e);
+    ref.read(clipTagsProvider.notifier).set(clip.requestId, e.tagIds.firstOrNull);
+    await showClipTagPicker(
+      context,
+      clip.requestId,
+      // The active session too gets its players from the library: the live screen may be closed.
+      choices: choices ??
+          ClipLabelChoices(tags: ref.read(tagsProvider), players: rankPlayers([for (final c in clips) c.clip.player])),
+    );
+  }
 
   /// Exports the selected clips, oldest first: joined into one video (gallery or share) or as a
   /// ZIP. Without [choice], asks which.
@@ -347,7 +424,7 @@ class _SessionClipsPageState extends ConsumerState<SessionClipsPage> {
         (
           path: e.clip.filePath,
           name:
-              '${_safeName(e.clip.title ?? clipName(l10n, e.tagIds.map((id) => labels[id]).nonNulls.firstOrNull, e.clip.requestedAt))}.mp4',
+              '${_safeName([e.clip.title ?? clipName(l10n, e.tagIds.map((id) => labels[id]).nonNulls.firstOrNull, e.clip.requestedAt), ?e.clip.player].join(' - '))}.mp4',
         ),
     ];
     // All of one tag: name the file after the session and that tag.
@@ -385,6 +462,7 @@ class _SessionClipsPageState extends ConsumerState<SessionClipsPage> {
       for (final l in [...?choices?.tags]) l.id: l,
     });
     final ordered = [...entries]..sort((a, b) => a.clip.requestedAt.compareTo(b.clip.requestedAt));
+    loadLibraryDetails(ref.read, ref.read(sessionClipsProvider(widget.session.id)).value ?? ordered);
     final clips = [for (final e in ordered) sessionClipFromEntry(e)];
     final tags = ref.read(clipTagsProvider.notifier);
     for (final (i, e) in ordered.indexed) {
@@ -402,6 +480,7 @@ class _SessionClipsPageState extends ConsumerState<SessionClipsPage> {
       ...labels,
       for (final l in [...?choices?.tags]) l.id: l,
     });
+    loadLibraryDetails(ref.read, ref.read(sessionClipsProvider(widget.session.id)).value ?? [e]);
     final clip = sessionClipFromEntry(e);
     ref.read(clipTagsProvider.notifier).set(clip.requestId, e.tagIds.firstOrNull);
     await Navigator.of(context).push(ReviewPage.route(labelChoices: choices, clip));
@@ -423,10 +502,13 @@ class _SessionClipsPageState extends ConsumerState<SessionClipsPage> {
       }
     }
     final tags = [for (final id in counts.keys) ?labels[id]];
-    final shown = [
-      for (final e in clips)
-        if (_tag == null || e.tagIds.contains(_tag)) e,
-    ];
+    final players = rankPlayers([for (final e in clips) e.clip.player]);
+    final playerCounts = <String, int>{};
+    for (final e in clips) {
+      if (e.clip.player case final p?) playerCounts[p.toLowerCase()] = (playerCounts[p.toLowerCase()] ?? 0) + 1;
+    }
+    final shown = _shown(clips, labels);
+    final filtered = _tag != null || _player != null || _search.text.trim().isNotEmpty;
     final selecting = _selecting;
     final canShare = ref.watch(capabilitiesProvider).canShare;
 
@@ -445,6 +527,27 @@ class _SessionClipsPageState extends ConsumerState<SessionClipsPage> {
       body = _EmptyState(icon: Icons.movie_outlined, title: l10n.librarySessionClipsEmpty, message: l10n.libEmptyHint);
     } else {
       body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          child: TextField(
+            key: const ValueKey('library-search'),
+            controller: _search,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => _filter(() {}, clips, labels),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: l10n.libSearchHint,
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: l10n.clipClear,
+                      icon: const Icon(Icons.clear),
+                      onPressed: () => _filter(_search.clear, clips, labels),
+                    ),
+            ),
+          ),
+        ),
         SizedBox(
           height: 82,
           child: ListView(
@@ -457,7 +560,7 @@ class _SessionClipsPageState extends ConsumerState<SessionClipsPage> {
                 count: clips.length,
                 color: c.lineStrong,
                 selected: _tag == null,
-                onTap: () => _filter(null, clips),
+                onTap: () => _filter(() => _tag = null, clips, labels),
               ),
               for (final t in tags) ...[
                 const SizedBox(width: 6),
@@ -467,40 +570,81 @@ class _SessionClipsPageState extends ConsumerState<SessionClipsPage> {
                   count: counts[t.id] ?? 0,
                   color: t.colour,
                   selected: _tag == t.id,
-                  onTap: () => _filter(_tag == t.id ? null : t.id, clips),
+                  onTap: () => _filter(() => _tag = _tag == t.id ? null : t.id, clips, labels),
                 ),
               ],
             ],
           ),
         ),
+        if (players.isNotEmpty)
+          SizedBox(
+            height: 60,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+              children: [
+                for (final (i, p) in players.indexed) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  IrFilterChip(
+                    key: ValueKey('library-player-$p'),
+                    label: p,
+                    count: playerCounts[p.toLowerCase()],
+                    selected: _player == p.toLowerCase(),
+                    onTap: () => _filter(
+                      () => _player = _player == p.toLowerCase() ? null : p.toLowerCase(),
+                      clips,
+                      labels,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         Expanded(
           child: LayoutBuilder(builder: (context, box) {
-            const pad = 14.0, gap = 8.0;
-            final columns = ((box.maxWidth - 2 * pad + gap) / 228).floor().clamp(2, 6);
-            final tileWidth = (box.maxWidth - 2 * pad - gap * (columns - 1)) / columns;
-            return GridView.builder(
-              padding: const EdgeInsets.fromLTRB(pad, 10, pad, 16),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: columns,
-                mainAxisSpacing: gap,
-                crossAxisSpacing: gap,
-                mainAxisExtent: tileWidth * 9 / 16 + 3 + 58,
+            final wide = box.maxWidth >= clipTableWideFrom;
+            if (shown.isEmpty) {
+              return _EmptyState(
+                icon: Icons.filter_alt_off_outlined,
+                title: l10n.libNoMatches,
+                action: filtered
+                    ? (
+                        l10n.libClearFilters,
+                        () => _filter(() {
+                          _tag = null;
+                          _player = null;
+                          _search.clear();
+                        }, clips, labels),
+                      )
+                    : null,
+              );
+            }
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ClipTableHeader(wide: wide, sort: _sort, ascending: _ascending, onSort: _sortBy),
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  itemCount: shown.length,
+                  itemBuilder: (context, i) {
+                    final e = shown[i];
+                    final id = e.clip.id;
+                    return ClipTableRow(
+                      key: ValueKey('library-clip-$id'),
+                      entry: e,
+                      stored: ClipStore.openFile(id, e.clip.filePath, e.clip.sizeBytes),
+                      tag: e.tagIds.map((id) => labels[id]).nonNulls.firstOrNull,
+                      wide: wide,
+                      selecting: selecting,
+                      selected: _selected.contains(id),
+                      onTap: selecting ? () => _toggle(id) : () => _open(e, labels),
+                      onLongPress: () => _toggle(id),
+                      onEdit: () => _edit(e, labels),
+                    );
+                  },
+                ),
               ),
-              itemCount: shown.length,
-              itemBuilder: (context, i) {
-                final e = shown[i];
-                final id = e.clip.id;
-                return _ClipCard(
-                  key: ValueKey('library-clip-$id'),
-                  entry: e,
-                  tag: e.tagIds.map((id) => labels[id]).nonNulls.firstOrNull,
-                  selecting: selecting,
-                  selected: _selected.contains(id),
-                  onTap: selecting ? () => _toggle(id) : () => _open(e, labels),
-                  onLongPress: () => _toggle(id),
-                );
-              },
-            );
+            ]);
           }),
         ),
       ]);
@@ -628,95 +772,6 @@ class _TagTile extends StatelessWidget {
               Text(label, maxLines: 1, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.muted)),
             ]),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A clip in the grid: a tag-coloured panel (library clips have no thumbnail on Android), its
-/// name, duration and time, and a checkbox while selecting.
-class _ClipCard extends StatelessWidget {
-  const _ClipCard({
-    super.key,
-    required this.entry,
-    required this.tag,
-    required this.selecting,
-    required this.selected,
-    required this.onTap,
-    required this.onLongPress,
-  });
-
-  final ClipEntry entry;
-  final ViewerTag? tag;
-  final bool selecting;
-  final bool selected;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final c = context.ir;
-    final clip = entry.clip;
-    final tagColor = tag?.colour ?? c.lineStrong;
-    final seconds = ((clip.durationMs ?? 0) / 1000).round();
-    return Semantics(
-      selected: selecting ? selected : null,
-      child: Material(
-        color: c.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(4),
-          side: BorderSide(color: selected ? c.signal : c.line, width: selected ? 2 : 1),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(fit: StackFit.expand, children: [
-                ColoredBox(
-                  color: Color.alphaBlend(tagColor.withValues(alpha: 0.28), c.surfaceHigh),
-                  child: Icon(Icons.play_circle_outline, size: 36, color: c.text.withValues(alpha: 0.8)),
-                ),
-                if (selecting)
-                  Positioned(
-                    right: 6,
-                    top: 6,
-                    child: Container(
-                      width: 26,
-                      height: 26,
-                      decoration: BoxDecoration(
-                        color: selected ? c.signal : c.bg.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(3),
-                        border: Border.all(color: selected ? c.signal : c.text, width: 2),
-                      ),
-                      child: selected ? Icon(Icons.check, size: 18, color: c.onSignal) : null,
-                    ),
-                  ),
-              ]),
-            ),
-            Container(height: 3, color: tagColor),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(
-                  clip.title ?? clipName(l10n, tag, clip.requestedAt),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c.text),
-                ),
-                Text(
-                  '${l10n.viewerClipDuration(seconds)} · ${DateFormat.Hms(l10n.localeName).format(clip.requestedAt)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: irMono(12, weight: FontWeight.w500, color: c.muted),
-                ),
-              ]),
-            ),
-          ]),
         ),
       ),
     );

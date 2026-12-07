@@ -137,12 +137,15 @@ class TagsNotifier extends Notifier<List<ViewerTag>> {
 final tagsProvider = NotifierProvider<TagsNotifier, List<ViewerTag>>(TagsNotifier.new);
 
 /// The tags a clip can be given when it does not belong to the active session: those of its own
-/// session's template (a clip reviewed from the library).
+/// session's template (a clip reviewed from the library), and the players its session has used.
 @immutable
 class ClipLabelChoices {
-  const ClipLabelChoices({this.tags = const []});
+  const ClipLabelChoices({this.tags = const [], this.players = const []});
 
   final List<ViewerTag> tags;
+
+  /// Player names already used in the clip's session, most used first ([rankPlayers]).
+  final List<String> players;
 }
 
 /// Labels of clips outside the active template, by id: the library fills it before opening a
@@ -181,6 +184,118 @@ class ClipTagsNotifier extends Notifier<Map<String, String>> {
 }
 
 final clipTagsProvider = NotifierProvider<ClipTagsNotifier, Map<String, String>>(ClipTagsNotifier.new);
+
+/// Who a play is about and a short note on it, both optional and typed freely.
+@immutable
+class ClipDetails {
+  const ClipDetails({this.player, this.note});
+
+  /// Trimmed; blank text becomes null.
+  factory ClipDetails.of({String? player, String? note}) => ClipDetails(player: _clean(player), note: _clean(note));
+
+  final String? player;
+  final String? note;
+
+  bool get isEmpty => player == null && note == null;
+
+  static String? _clean(String? s) {
+    final t = s?.trim();
+    return t == null || t.isEmpty ? null : t;
+  }
+
+  @override
+  bool operator ==(Object other) => other is ClipDetails && other.player == player && other.note == note;
+
+  @override
+  int get hashCode => Object.hash(player, note);
+}
+
+/// Player and note of each clip of this session, keyed by requestId like [clipTagsProvider] and
+/// written to the library the same way (Android).
+class ClipDetailsNotifier extends Notifier<Map<String, ClipDetails>> {
+  @override
+  Map<String, ClipDetails> build() => const {};
+
+  void set(String requestId, ClipDetails details) => state = {
+    for (final e in state.entries)
+      if (e.key != requestId) e.key: e.value,
+    if (!details.isEmpty) requestId: details,
+  };
+
+  /// Adds the details of clips this screen did not edit itself, leaving any already set alone.
+  void seed(Map<String, ClipDetails> details) {
+    final add = {
+      for (final e in details.entries)
+        if (!state.containsKey(e.key) && !e.value.isEmpty) e.key: e.value,
+    };
+    if (add.isNotEmpty) state = {...state, ...add};
+  }
+}
+
+final clipDetailsProvider = NotifierProvider<ClipDetailsNotifier, Map<String, ClipDetails>>(ClipDetailsNotifier.new);
+
+/// The player and note of clip [requestId]; empty when it has none.
+final clipDetailsOfProvider = Provider.family<ClipDetails, String>(
+  (ref, requestId) => ref.watch(clipDetailsProvider.select((m) => m[requestId])) ?? const ClipDetails(),
+);
+
+/// Distinct player names (case ignored), most used first, then A–Z. Each is spelled as it was
+/// most often; on a tie, capitalized wins, then the first seen.
+List<String> rankPlayers(Iterable<String?> players) {
+  final count = <String, int>{};
+  final spellings = <String, Map<String, int>>{};
+  for (final p in players) {
+    final name = p?.trim();
+    if (name == null || name.isEmpty) continue;
+    final key = name.toLowerCase();
+    count[key] = (count[key] ?? 0) + 1;
+    final forms = spellings.putIfAbsent(key, () => {});
+    forms[name] = (forms[name] ?? 0) + 1;
+  }
+  String spell(String key) {
+    final forms = spellings[key]!.entries.toList();
+    bool capital(String s) => s[0] != s[0].toLowerCase();
+    var best = forms.first;
+    for (final f in forms.skip(1)) {
+      if (f.value > best.value || (f.value == best.value && capital(f.key) && !capital(best.key))) best = f;
+    }
+    return best.key;
+  }
+
+  final keys = count.keys.toList()
+    ..sort((a, b) {
+      final byCount = count[b]!.compareTo(count[a]!);
+      return byCount != 0 ? byCount : a.compareTo(b);
+    });
+  return [for (final k in keys) spell(k)];
+}
+
+/// The [players] a name being typed may be: any of whose words starts with [typed] (case and
+/// accents ignored: "alv" finds "Álvaro"). All of them while nothing is typed; none once [typed]
+/// is exactly one of them.
+List<String> matchPlayers(List<String> players, String typed) {
+  final t = foldText(typed.trim());
+  if (t.isEmpty) return players;
+  if (players.any((p) => foldText(p) == t)) return const [];
+  return [
+    for (final p in players)
+      if (foldText(p).startsWith(t) || foldText(p).split(RegExp(r'\s+')).any((w) => w.startsWith(t))) p,
+  ];
+}
+
+/// Lower case without accents, for matching names and searching.
+String foldText(String s) {
+  const from = 'áàäâãåéèëêíìïîóòöôõúùüûñç';
+  const to = 'aaaaaaeeeeiiiiooooouuuunc';
+  final lower = s.toLowerCase();
+  final out = StringBuffer();
+  for (final ch in lower.split('')) {
+    final i = from.indexOf(ch);
+    out.write(i < 0 ? ch : to[i]);
+  }
+  return out.toString();
+}
+
 
 /// The tag of clip [requestId], or null if untagged. A tag deleted from the template still shows
 /// in a library session (Android), where the library keeps it.

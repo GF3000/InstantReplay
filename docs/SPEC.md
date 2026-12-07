@@ -241,10 +241,10 @@ JSON `{type, id?, payload}`. Shared Dart package `replay_protocol` defines all m
 4. **Live control (main screen)**
    - Live video full-bleed; status bar (latency, camera temperature, buffer).
    - Huge **SAVE** button (default duration) + small preset chips 10/30/60 s.
-   - After save: progress toast → clip card with **one-tap tag bar** (the tags of the session template; one tag per clip). Tagging never blocks the next save.
+   - After save: progress toast → clip card with **one-tap tag bar** (the tags of the session template; one tag per clip). Tagging never blocks the next save. The bar's **Player / note** opens the clip sheet: tag, an optional player (free text; the players already named in this session are suggested as chips, filtered by what is typed, case and accents ignored) and an optional short note (140 characters). The same sheet opens from a clip's tag button in the clip list, the review and the library; what was typed is saved however it closes.
    - Tablet landscape: video + right-side tag rail. Phone portrait: video top, controls bottom (one-hand).
 5. **Clip review (modal):** autoplay loop, speed 0.25/0.5/1x, frame ±1, scrub; title, tag, notes. *(v0.2: trim handles, telestrator.)* Export → gallery / share.
-6. **Library:** sessions → clips, filter by tag, batch delete.
+6. **Library:** sessions → clips, as a table: thumbnail, time, tag, player and note per row (columns on wide screens, stacked beside the thumbnail on a phone). Headings sort (time newest first; tag, player and note A–Z, empty last); a search over player, note and tag; tag and player chips with counts filter. Holding a thumbnail plays the last 5 s of the clip, muted, over the screen; long-press elsewhere selects (batch export, delete). Exported file names carry the player.
 7. **Settings:** default duration/presets/post-roll, tag templates (edit/import/export JSON), language, theme, storage usage, camera remote settings.
 
 ### 5.2 Transfer
@@ -256,7 +256,7 @@ JSON `{type, id?, payload}`. Shared Dart package `replay_protocol` defines all m
 ```
 Session(id, name, type[match|training|other], startedAt, templateId)
 Clip(id, sessionId, cameraId, requestedAt, cameraTime, durationMs, filePath,
-     sizeBytes, sha256, title, notes,
+     sizeBytes, sha256, title, notes, player,   -- player: v4
      trimStartMs?, trimEndMs?,            -- v0.2, non-destructive
      createdAt, updatedAt)
 Tag(id, templateId, name, color, order)
@@ -264,7 +264,7 @@ ClipTag(clipId, tagId)                    -- at most one tag per clip
 Annotation(id, clipId, frameTimeMs, holdMs, strokesJson, createdAt)   -- v0.2
 TagTemplate(id, name, sport, builtIn, schemaVersion)
 ```
-Clip files: `<app files>/clips/<sessionId>/<clipId>.mp4` (fMP4). Storage usage in Settings; no automatic deletion.
+Clip files: `<app files>/clips/<sessionId>/<clipId>.mp4` (fMP4), with `<clipId>.jpg` beside it: a 320 px wide thumbnail grabbed on first display (Android `MediaMetadataRetriever`, 1.5 s before the end, where the play is) and deleted with the clip. Storage usage in Settings; no automatic deletion.
 
 Built-in templates: Football, Basketball, Handball, Hockey, Generic. Each is one list of tags: Attack / Defense / Transition / Set piece first, then the sport's own.
 

@@ -74,7 +74,12 @@ class Clips extends Table {
   IntColumn get sizeBytes => integer()();
   TextColumn get sha256 => text().nullable()();
   TextColumn get title => text().nullable()();
+
+  /// A short free-text note about the play.
   TextColumn get notes => text().nullable()();
+
+  /// v4: who the play is about, as typed (suggested from the session's earlier clips).
+  TextColumn get player => text().nullable()();
 
   /// v0.2, non-destructive trim.
   IntColumn get trimStartMs => integer().nullable()();
@@ -138,9 +143,9 @@ class LibraryDatabase extends _$LibraryDatabase {
   final String Function() _newId;
 
   /// 1: first library. 2: categories merged into tags (one label per clip). 3: deleted tags are
-  /// archived instead of removed.
+  /// archived instead of removed. 4: clips get a player.
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -157,6 +162,8 @@ class LibraryDatabase extends _$LibraryDatabase {
           await customStatement('PRAGMA foreign_keys = OFF');
           if (from < 2) await _mergeCategoriesIntoTags(m);
           if (from < 3) await m.addColumn(tags, tags.archived);
+          // From v1 the clips table was just rebuilt with every current column.
+          if (from >= 2 && from < 4) await m.addColumn(clips, clips.player);
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -305,7 +312,8 @@ class LibraryDatabase extends _$LibraryDatabase {
       );
     }
     // Rebuilds clips without the column (and its reference to categories), keeping every row.
-    await m.alterTable(TableMigration(clips));
+    // Columns added after v2 start empty.
+    await m.alterTable(TableMigration(clips, newColumns: [clips.player]));
     await customStatement('DROP TABLE IF EXISTS categories');
   }
 
@@ -420,6 +428,14 @@ class LibraryDatabase extends _$LibraryDatabase {
   /// Fills in what the Viewer learned about a clip after storing it.
   Future<void> updateClip(String id, ClipsCompanion fields) =>
       (update(clips)..where((c) => c.id.equals(id))).write(fields.copyWith(updatedAt: Value(DateTime.now())));
+
+  /// Sets the player and note of a clip; blank text clears them.
+  Future<void> setClipDetails(String clipId, {String? player, String? note}) => updateClip(
+        clipId,
+        ClipsCompanion(player: Value(_blankToNull(player)), notes: Value(_blankToNull(note))),
+      );
+
+  static String? _blankToNull(String? s) => s == null || s.trim().isEmpty ? null : s.trim();
 
   /// Replaces the tags of a clip.
   Future<void> setClipTags(String clipId, Iterable<String> tagIds) => transaction(() async {

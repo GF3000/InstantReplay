@@ -1103,6 +1103,15 @@ class $ClipsTable extends Clips with TableInfo<$ClipsTable, ClipRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _playerMeta = const VerificationMeta('player');
+  @override
+  late final GeneratedColumn<String> player = GeneratedColumn<String>(
+    'player',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _trimStartMsMeta = const VerificationMeta('trimStartMs');
   @override
   late final GeneratedColumn<int> trimStartMs = GeneratedColumn<int>(
@@ -1153,6 +1162,7 @@ class $ClipsTable extends Clips with TableInfo<$ClipsTable, ClipRow> {
     sha256,
     title,
     notes,
+    player,
     trimStartMs,
     trimEndMs,
     createdAt,
@@ -1213,6 +1223,9 @@ class $ClipsTable extends Clips with TableInfo<$ClipsTable, ClipRow> {
     if (data.containsKey('notes')) {
       context.handle(_notesMeta, notes.isAcceptableOrUnknown(data['notes']!, _notesMeta));
     }
+    if (data.containsKey('player')) {
+      context.handle(_playerMeta, player.isAcceptableOrUnknown(data['player']!, _playerMeta));
+    }
     if (data.containsKey('trim_start_ms')) {
       context.handle(_trimStartMsMeta, trimStartMs.isAcceptableOrUnknown(data['trim_start_ms']!, _trimStartMsMeta));
     }
@@ -1250,6 +1263,7 @@ class $ClipsTable extends Clips with TableInfo<$ClipsTable, ClipRow> {
       sha256: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}sha256']),
       title: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}title']),
       notes: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}notes']),
+      player: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}player']),
       trimStartMs: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}trim_start_ms']),
       trimEndMs: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}trim_end_ms']),
       createdAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
@@ -1280,7 +1294,12 @@ class ClipRow extends DataClass implements Insertable<ClipRow> {
   final int sizeBytes;
   final String? sha256;
   final String? title;
+
+  /// A short free-text note about the play.
   final String? notes;
+
+  /// v4: who the play is about, as typed (suggested from the session's earlier clips).
+  final String? player;
 
   /// v0.2, non-destructive trim.
   final int? trimStartMs;
@@ -1300,6 +1319,7 @@ class ClipRow extends DataClass implements Insertable<ClipRow> {
     this.sha256,
     this.title,
     this.notes,
+    this.player,
     this.trimStartMs,
     this.trimEndMs,
     required this.createdAt,
@@ -1334,6 +1354,9 @@ class ClipRow extends DataClass implements Insertable<ClipRow> {
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
     }
+    if (!nullToAbsent || player != null) {
+      map['player'] = Variable<String>(player);
+    }
     if (!nullToAbsent || trimStartMs != null) {
       map['trim_start_ms'] = Variable<int>(trimStartMs);
     }
@@ -1359,6 +1382,7 @@ class ClipRow extends DataClass implements Insertable<ClipRow> {
       sha256: sha256 == null && nullToAbsent ? const Value.absent() : Value(sha256),
       title: title == null && nullToAbsent ? const Value.absent() : Value(title),
       notes: notes == null && nullToAbsent ? const Value.absent() : Value(notes),
+      player: player == null && nullToAbsent ? const Value.absent() : Value(player),
       trimStartMs: trimStartMs == null && nullToAbsent ? const Value.absent() : Value(trimStartMs),
       trimEndMs: trimEndMs == null && nullToAbsent ? const Value.absent() : Value(trimEndMs),
       createdAt: Value(createdAt),
@@ -1381,6 +1405,7 @@ class ClipRow extends DataClass implements Insertable<ClipRow> {
       sha256: serializer.fromJson<String?>(json['sha256']),
       title: serializer.fromJson<String?>(json['title']),
       notes: serializer.fromJson<String?>(json['notes']),
+      player: serializer.fromJson<String?>(json['player']),
       trimStartMs: serializer.fromJson<int?>(json['trimStartMs']),
       trimEndMs: serializer.fromJson<int?>(json['trimEndMs']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -1403,6 +1428,7 @@ class ClipRow extends DataClass implements Insertable<ClipRow> {
       'sha256': serializer.toJson<String?>(sha256),
       'title': serializer.toJson<String?>(title),
       'notes': serializer.toJson<String?>(notes),
+      'player': serializer.toJson<String?>(player),
       'trimStartMs': serializer.toJson<int?>(trimStartMs),
       'trimEndMs': serializer.toJson<int?>(trimEndMs),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -1423,6 +1449,7 @@ class ClipRow extends DataClass implements Insertable<ClipRow> {
     Value<String?> sha256 = const Value.absent(),
     Value<String?> title = const Value.absent(),
     Value<String?> notes = const Value.absent(),
+    Value<String?> player = const Value.absent(),
     Value<int?> trimStartMs = const Value.absent(),
     Value<int?> trimEndMs = const Value.absent(),
     DateTime? createdAt,
@@ -1440,6 +1467,7 @@ class ClipRow extends DataClass implements Insertable<ClipRow> {
     sha256: sha256.present ? sha256.value : this.sha256,
     title: title.present ? title.value : this.title,
     notes: notes.present ? notes.value : this.notes,
+    player: player.present ? player.value : this.player,
     trimStartMs: trimStartMs.present ? trimStartMs.value : this.trimStartMs,
     trimEndMs: trimEndMs.present ? trimEndMs.value : this.trimEndMs,
     createdAt: createdAt ?? this.createdAt,
@@ -1459,6 +1487,7 @@ class ClipRow extends DataClass implements Insertable<ClipRow> {
       sha256: data.sha256.present ? data.sha256.value : this.sha256,
       title: data.title.present ? data.title.value : this.title,
       notes: data.notes.present ? data.notes.value : this.notes,
+      player: data.player.present ? data.player.value : this.player,
       trimStartMs: data.trimStartMs.present ? data.trimStartMs.value : this.trimStartMs,
       trimEndMs: data.trimEndMs.present ? data.trimEndMs.value : this.trimEndMs,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
@@ -1481,6 +1510,7 @@ class ClipRow extends DataClass implements Insertable<ClipRow> {
           ..write('sha256: $sha256, ')
           ..write('title: $title, ')
           ..write('notes: $notes, ')
+          ..write('player: $player, ')
           ..write('trimStartMs: $trimStartMs, ')
           ..write('trimEndMs: $trimEndMs, ')
           ..write('createdAt: $createdAt, ')
@@ -1503,6 +1533,7 @@ class ClipRow extends DataClass implements Insertable<ClipRow> {
     sha256,
     title,
     notes,
+    player,
     trimStartMs,
     trimEndMs,
     createdAt,
@@ -1524,6 +1555,7 @@ class ClipRow extends DataClass implements Insertable<ClipRow> {
           other.sha256 == this.sha256 &&
           other.title == this.title &&
           other.notes == this.notes &&
+          other.player == this.player &&
           other.trimStartMs == this.trimStartMs &&
           other.trimEndMs == this.trimEndMs &&
           other.createdAt == this.createdAt &&
@@ -1543,6 +1575,7 @@ class ClipsCompanion extends UpdateCompanion<ClipRow> {
   final Value<String?> sha256;
   final Value<String?> title;
   final Value<String?> notes;
+  final Value<String?> player;
   final Value<int?> trimStartMs;
   final Value<int?> trimEndMs;
   final Value<DateTime> createdAt;
@@ -1561,6 +1594,7 @@ class ClipsCompanion extends UpdateCompanion<ClipRow> {
     this.sha256 = const Value.absent(),
     this.title = const Value.absent(),
     this.notes = const Value.absent(),
+    this.player = const Value.absent(),
     this.trimStartMs = const Value.absent(),
     this.trimEndMs = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -1580,6 +1614,7 @@ class ClipsCompanion extends UpdateCompanion<ClipRow> {
     this.sha256 = const Value.absent(),
     this.title = const Value.absent(),
     this.notes = const Value.absent(),
+    this.player = const Value.absent(),
     this.trimStartMs = const Value.absent(),
     this.trimEndMs = const Value.absent(),
     required DateTime createdAt,
@@ -1605,6 +1640,7 @@ class ClipsCompanion extends UpdateCompanion<ClipRow> {
     Expression<String>? sha256,
     Expression<String>? title,
     Expression<String>? notes,
+    Expression<String>? player,
     Expression<int>? trimStartMs,
     Expression<int>? trimEndMs,
     Expression<DateTime>? createdAt,
@@ -1624,6 +1660,7 @@ class ClipsCompanion extends UpdateCompanion<ClipRow> {
       if (sha256 != null) 'sha256': sha256,
       if (title != null) 'title': title,
       if (notes != null) 'notes': notes,
+      if (player != null) 'player': player,
       if (trimStartMs != null) 'trim_start_ms': trimStartMs,
       if (trimEndMs != null) 'trim_end_ms': trimEndMs,
       if (createdAt != null) 'created_at': createdAt,
@@ -1645,6 +1682,7 @@ class ClipsCompanion extends UpdateCompanion<ClipRow> {
     Value<String?>? sha256,
     Value<String?>? title,
     Value<String?>? notes,
+    Value<String?>? player,
     Value<int?>? trimStartMs,
     Value<int?>? trimEndMs,
     Value<DateTime>? createdAt,
@@ -1664,6 +1702,7 @@ class ClipsCompanion extends UpdateCompanion<ClipRow> {
       sha256: sha256 ?? this.sha256,
       title: title ?? this.title,
       notes: notes ?? this.notes,
+      player: player ?? this.player,
       trimStartMs: trimStartMs ?? this.trimStartMs,
       trimEndMs: trimEndMs ?? this.trimEndMs,
       createdAt: createdAt ?? this.createdAt,
@@ -1711,6 +1750,9 @@ class ClipsCompanion extends UpdateCompanion<ClipRow> {
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
+    if (player.present) {
+      map['player'] = Variable<String>(player.value);
+    }
     if (trimStartMs.present) {
       map['trim_start_ms'] = Variable<int>(trimStartMs.value);
     }
@@ -1744,6 +1786,7 @@ class ClipsCompanion extends UpdateCompanion<ClipRow> {
           ..write('sha256: $sha256, ')
           ..write('title: $title, ')
           ..write('notes: $notes, ')
+          ..write('player: $player, ')
           ..write('trimStartMs: $trimStartMs, ')
           ..write('trimEndMs: $trimEndMs, ')
           ..write('createdAt: $createdAt, ')
@@ -2853,6 +2896,7 @@ typedef $$ClipsTableCreateCompanionBuilder =
       Value<String?> sha256,
       Value<String?> title,
       Value<String?> notes,
+      Value<String?> player,
       Value<int?> trimStartMs,
       Value<int?> trimEndMs,
       required DateTime createdAt,
@@ -2873,6 +2917,7 @@ typedef $$ClipsTableUpdateCompanionBuilder =
       Value<String?> sha256,
       Value<String?> title,
       Value<String?> notes,
+      Value<String?> player,
       Value<int?> trimStartMs,
       Value<int?> trimEndMs,
       Value<DateTime> createdAt,
@@ -2948,6 +2993,9 @@ class $$ClipsTableFilterComposer extends Composer<_$LibraryDatabase, $ClipsTable
 
   ColumnFilters<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get player =>
+      $composableBuilder(column: $table.player, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<int> get trimStartMs =>
       $composableBuilder(column: $table.trimStartMs, builder: (column) => ColumnFilters(column));
@@ -3038,6 +3086,9 @@ class $$ClipsTableOrderingComposer extends Composer<_$LibraryDatabase, $ClipsTab
   ColumnOrderings<String> get notes =>
       $composableBuilder(column: $table.notes, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get player =>
+      $composableBuilder(column: $table.player, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<int> get trimStartMs =>
       $composableBuilder(column: $table.trimStartMs, builder: (column) => ColumnOrderings(column));
 
@@ -3100,6 +3151,8 @@ class $$ClipsTableAnnotationComposer extends Composer<_$LibraryDatabase, $ClipsT
   GeneratedColumn<String> get title => $composableBuilder(column: $table.title, builder: (column) => column);
 
   GeneratedColumn<String> get notes => $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get player => $composableBuilder(column: $table.player, builder: (column) => column);
 
   GeneratedColumn<int> get trimStartMs => $composableBuilder(column: $table.trimStartMs, builder: (column) => column);
 
@@ -3183,6 +3236,7 @@ class $$ClipsTableTableManager
                 Value<String?> sha256 = const Value.absent(),
                 Value<String?> title = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<String?> player = const Value.absent(),
                 Value<int?> trimStartMs = const Value.absent(),
                 Value<int?> trimEndMs = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -3201,6 +3255,7 @@ class $$ClipsTableTableManager
                 sha256: sha256,
                 title: title,
                 notes: notes,
+                player: player,
                 trimStartMs: trimStartMs,
                 trimEndMs: trimEndMs,
                 createdAt: createdAt,
@@ -3221,6 +3276,7 @@ class $$ClipsTableTableManager
                 Value<String?> sha256 = const Value.absent(),
                 Value<String?> title = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
+                Value<String?> player = const Value.absent(),
                 Value<int?> trimStartMs = const Value.absent(),
                 Value<int?> trimEndMs = const Value.absent(),
                 required DateTime createdAt,
@@ -3239,6 +3295,7 @@ class $$ClipsTableTableManager
                 sha256: sha256,
                 title: title,
                 notes: notes,
+                player: player,
                 trimStartMs: trimStartMs,
                 trimEndMs: trimEndMs,
                 createdAt: createdAt,
