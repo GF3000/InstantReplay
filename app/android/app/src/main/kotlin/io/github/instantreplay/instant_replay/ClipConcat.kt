@@ -13,6 +13,10 @@ import java.util.concurrent.Executors
  * Joins library clips (video only, no audio) into one MP4 by copying their samples back to back,
  * without re-encoding. The output takes the first clip's track format, so clips should share the
  * same codec and resolution (they do when recorded by the same Camera profile).
+ *
+ * Each input may carry a trim range: copying starts at the keyframe at or before [Input.startUs]
+ * (so the result may begin up to one GOP early: the Camera's clips have a keyframe every second)
+ * and stops before the first sample at or after [Input.endUs].
  */
 object ClipConcat {
     const val CHANNEL = "instant_replay/export"
@@ -20,7 +24,22 @@ object ClipConcat {
 
     val executor = Executors.newSingleThreadExecutor()
 
-    fun concat(inputs: List<String>, output: String) {
+    /** One clip to copy: [startUs] null from the start, [endUs] null to the end. */
+    data class Input(val path: String, val startUs: Long? = null, val endUs: Long? = null) {
+        companion object {
+            /** A path, or `{"path": …, "startMs": …?, "endMs": …?}`, from the method channel. */
+            fun from(arg: Any): Input {
+                if (arg !is Map<*, *>) return Input(arg as String)
+                return Input(
+                    arg["path"] as String,
+                    (arg["startMs"] as Number?)?.toLong()?.times(1000),
+                    (arg["endMs"] as Number?)?.toLong()?.times(1000),
+                )
+            }
+        }
+    }
+
+    fun concat(inputs: List<Input>, output: String) {
         require(inputs.isNotEmpty()) { "No clips" }
         File(output).delete()
         val muxer = MediaMuxer(output, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -29,15 +48,17 @@ object ClipConcat {
         var buffer = ByteBuffer.allocate(4 * 1024 * 1024)
         val info = MediaCodec.BufferInfo()
         try {
-            for (path in inputs) {
+            for (input in inputs) {
                 val extractor = MediaExtractor()
                 try {
-                    extractor.setDataSource(path)
+                    extractor.setDataSource(input.path)
                     val index = (0 until extractor.trackCount).firstOrNull {
                         extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
                     } ?: continue
                     val format = extractor.getTrackFormat(index)
                     extractor.selectTrack(index)
+                    input.startUs?.let { if (it > 0) extractor.seekTo(it, MediaExtractor.SEEK_TO_PREVIOUS_SYNC) }
+                    val endUs = input.endUs
                     if (track < 0) {
                         if (format.containsKey(MediaFormat.KEY_ROTATION)) {
                             muxer.setOrientationHint(format.getInteger(MediaFormat.KEY_ROTATION))
@@ -59,6 +80,9 @@ object ClipConcat {
                         val size = extractor.readSampleData(buffer, 0)
                         if (size < 0) break
                         val t = extractor.sampleTime
+                        // The Camera's encoder writes no B-frames (HqEncoder), so samples come in
+                        // presentation order and the first one past the end closes the range.
+                        if (endUs != null && t >= endUs) break
                         if (firstUs < 0) firstUs = t
                         info.set(
                             0, size, offsetUs + (t - firstUs),

@@ -12,6 +12,7 @@ import '../../core/capabilities.dart';
 import '../../core/preferences.dart';
 import '../viewer/clips/clip_store.dart';
 import '../viewer/clips/clip_transfers.dart';
+import '../viewer/clips/clip_trim.dart';
 import '../viewer/tags/tags.dart';
 import '../viewer/viewer_providers.dart';
 import 'data/library_connection.dart';
@@ -328,6 +329,38 @@ final liveClipsProvider = Provider.autoDispose<List<SessionClip>>((ref) {
   }
   return merged;
 });
+
+// endregion
+
+// region Trim
+
+/// Whether clips can be trimmed here: an Android library (web keeps no trims, D15).
+final canTrimClipsProvider = Provider<bool>(
+  (ref) => ref.watch(libraryEnabledProvider) && ref.watch(capabilitiesProvider).canEditClips,
+);
+
+/// The trim of every trimmed library clip, by clip id; empty without a library. Not retried: if the
+/// library cannot be read, clips play whole.
+final clipTrimsProvider = StreamProvider.autoDispose<Map<String, ClipTrim>>(
+  (ref) {
+    if (!ref.watch(canTrimClipsProvider)) return Stream.value(const {});
+    return ref.watch(libraryDatabaseProvider).watchClipTrims();
+  },
+  retry: (_, _) => null,
+);
+
+/// The trim of library clip [clipId], or null when it plays whole (or is not in the library).
+ClipTrim? clipTrimOf(WidgetRef ref, String? clipId) =>
+    clipId == null ? null : ref.watch(clipTrimsProvider.select((t) => t.value?[clipId]));
+
+/// Writes a clip's trim to the library; tests swap it for a recorder.
+final clipTrimWriterProvider = Provider<Future<void> Function(String clipId, ClipTrim? trim)>(
+  (ref) => (clipId, trim) => ref.read(libraryDatabaseProvider).setClipTrim(clipId, trim),
+);
+
+/// Stores the trim of library clip [clipId] (null: the whole clip again).
+Future<void> saveClipTrim(Reader read, String clipId, ClipTrim? trim) =>
+    read(clipTrimWriterProvider)(clipId, trim == null || trim.isWhole ? null : trim);
 
 // endregion
 

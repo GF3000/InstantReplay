@@ -38,6 +38,8 @@ void main() {
           sharedPreferencesProvider.overrideWithValue(prefs),
           libraryEnabledProvider.overrideWithValue(library),
           viewerClipsProvider.overrideWith(_Clips.new),
+          // No library database here: no clip is trimmed.
+          clipTrimsProvider.overrideWith((ref) => Stream.value(const {})),
         ],
         child: MaterialApp(
           locale: const Locale('en'),

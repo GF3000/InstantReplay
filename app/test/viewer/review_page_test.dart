@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -6,7 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:instant_replay/core/preferences.dart';
+import 'package:instant_replay/features/library/library_providers.dart';
 import 'package:instant_replay/features/viewer/clips/clip_transfers.dart';
+import 'package:instant_replay/features/viewer/clips/clip_trim.dart';
 import 'package:instant_replay/features/viewer/player/frame_timeline.dart';
 import 'package:instant_replay/features/viewer/player/player_platform.dart';
 import 'package:instant_replay/features/viewer/tags/tags.dart';
@@ -22,6 +25,10 @@ void main() {
   late FakeVideo video;
   late FakePlatform platform;
 
+  /// Trims written by the page (trimmable pumps only), as (clip id, trim).
+  late List<(String, ClipTrim?)> trimWrites;
+
+  /// [trims] makes the clip a library clip that can be trimmed, with these saved trims.
   Future<void> pump(
     WidgetTester tester, {
     FrameTimeline? timeline,
@@ -29,24 +36,44 @@ void main() {
     ReviewPlaylist? playlist,
     Size size = const Size(1280, 800),
     VideoPlayerController Function()? player,
+    Map<String, ClipTrim>? trims,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     video = FakeVideo();
     platform = FakePlatform(video, timeline, rule);
+    trimWrites = [];
     final clip = SessionClip(
       requestId: 'r1',
       seconds: 10,
       requestedAt: DateTime(2026, 10, 30, 12, 41),
       phase: SessionClipPhase.ready,
+      clipId: trims == null ? null : 'c1',
       stored: MemoryClip('c1', 1),
     );
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
+    final saved = StreamController<Map<String, ClipTrim>>.broadcast();
+    addTearDown(saved.close);
+    final current = {...?trims};
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          if (trims != null) ...[
+            canTrimClipsProvider.overrideWithValue(true),
+            clipTrimsProvider.overrideWith((ref) async* {
+              yield {...current};
+              yield* saved.stream;
+            }),
+            clipTrimWriterProvider.overrideWithValue((clipId, trim) async {
+              trimWrites.add((clipId, trim));
+              trim == null ? current.remove(clipId) : current[clipId] = trim;
+              saved.add({...current});
+            }),
+          ],
+        ],
         child: MaterialApp(
           locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -263,6 +290,120 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('draw-done')));
         await tester.pumpAndSettle();
         expect(find.byType(TelestratorToolbar), findsNothing);
+      });
+    }
+  });
+
+  group('trim', () {
+    Finder trimBar(String key) => find.byKey(ValueKey('review-trim-$key'));
+
+    testWidgets('a clip outside the library has no Trim', (tester) async {
+      await pump(tester);
+      expect(find.byKey(const ValueKey('review-trim')), findsNothing);
+    });
+
+    testWidgets('a trimmed clip starts at its trim, counts from there and loops itself', (tester) async {
+      await pump(tester, trims: {'c1': const ClipTrim(startMs: 2000, endMs: 6000)});
+      expect(video.seeks, [const Duration(seconds: 2)]);
+      expect(video.value.isPlaying, isTrue);
+      expect(video.value.isLooping, isFalse);
+      expect(find.textContaining('4 s'), findsOneWidget); // The title: the trimmed length.
+      expect(find.text('/ 00:04.0'), findsOneWidget);
+      expect(find.text('00:00.0'), findsOneWidget);
+
+      // The end of the trimmed part (4 s of playing at 1×) jumps back to its start.
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump();
+      expect(video.seeks.last, const Duration(seconds: 2));
+      expect(video.value.isPlaying, isTrue);
+
+      // So does a position report past the end.
+      video.value = video.value.copyWith(position: const Duration(milliseconds: 6500));
+      await tester.pump();
+      await tester.pump();
+      expect(video.seeks.last, const Duration(seconds: 2));
+    });
+
+    testWidgets('frame steps and the scrubber stay inside the trimmed part', (tester) async {
+      await pump(tester, trims: {'c1': const ClipTrim(startMs: 2000, endMs: 6000)});
+      platform.shown = const Duration(milliseconds: 5990); // Frame 179, the last one before 6 s.
+      await tapTooltip(tester, 'Next frame');
+      expect(video.seeks.last, const Duration(milliseconds: 5966));
+      expect(find.text('F 120 / 120'), findsOneWidget);
+      await tapTooltip(tester, 'Previous frame');
+      expect(video.seeks.last, const Duration(milliseconds: 5933));
+
+      // A tap at the scrubber's start: the trimmed part's first frame.
+      final rect = tester.getRect(find.byKey(const ValueKey('review-scrubber')));
+      await tester.tapAt(rect.centerLeft + const Offset(1, 0));
+      await tester.pumpAndSettle();
+      expect(video.seeks.last, const Duration(seconds: 2));
+      expect(find.text('F 1 / 120'), findsOneWidget);
+    });
+
+    testWidgets('trim mode marks start and end on the frame on screen; Done plays the trimmed part', (tester) async {
+      await pump(tester, trims: {});
+      await tester.tap(find.byKey(const ValueKey('review-trim')));
+      await tester.pumpAndSettle();
+      expect(trimBar('bar'), findsOneWidget);
+      expect(video.value.isPlaying, isFalse);
+      expect(find.text('00:00.0 – 00:10.0 · 10.0 s'), findsOneWidget);
+
+      // Start on frame 90 (3 s).
+      await tester.tap(find.byKey(const ValueKey('review-video')));
+      await tester.pumpAndSettle();
+      platform.shown = const Duration(milliseconds: 3010);
+      await tester.tap(find.byKey(const ValueKey('review-video')));
+      await tester.pumpAndSettle();
+      await tester.tap(trimBar('start'));
+      await tester.pumpAndSettle();
+      expect(trimWrites, [('c1', const ClipTrim(startMs: 3000))]);
+
+      // End with frame 210 (7 s): the trim ends where frame 211 starts.
+      await tester.tap(find.byKey(const ValueKey('review-video')));
+      await tester.pumpAndSettle();
+      platform.shown = const Duration(milliseconds: 7010);
+      await tester.tap(find.byKey(const ValueKey('review-video')));
+      await tester.pumpAndSettle();
+      await tester.tap(trimBar('end'));
+      await tester.pumpAndSettle();
+      expect(trimWrites.last, ('c1', const ClipTrim(startMs: 3000, endMs: 7033)));
+      expect(find.text('00:03.0 – 00:07.0 · 4.0 s'), findsOneWidget);
+
+      await tester.tap(trimBar('done'));
+      await tester.pumpAndSettle();
+      expect(trimBar('bar'), findsNothing);
+      expect(video.seeks.last, const Duration(seconds: 3));
+      expect(video.value.isPlaying, isTrue);
+      expect(video.value.isLooping, isFalse);
+      expect(find.textContaining('4 s'), findsOneWidget);
+    });
+
+    testWidgets('Whole clip clears the trim', (tester) async {
+      await pump(tester, trims: {'c1': const ClipTrim(startMs: 2000, endMs: 6000)});
+      await tester.tap(find.byKey(const ValueKey('review-trim')));
+      await tester.pumpAndSettle();
+      await tester.tap(trimBar('reset'));
+      await tester.pumpAndSettle();
+      expect(trimWrites, [('c1', null)]);
+      expect(find.text('00:00.0 – 00:10.0 · 10.0 s'), findsOneWidget);
+      await tester.tap(trimBar('done'));
+      await tester.pumpAndSettle();
+      expect(video.value.isLooping, isTrue);
+      expect(find.text('/ 00:10.0'), findsOneWidget);
+    });
+
+    for (final size in const [Size(360, 640), Size(640, 360), Size(800, 416), Size(1280, 800), Size(800, 1280)]) {
+      testWidgets('trim mode fits ${size.width.toInt()}x${size.height.toInt()}', (tester) async {
+        await pump(tester, size: size, trims: {'c1': const ClipTrim(startMs: 2000)});
+        await tester.tap(find.byKey(const ValueKey('review-trim')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        for (final k in ['start', 'end', 'reset', 'done']) {
+          final r = tester.getRect(trimBar(k));
+          expect(r.left >= 0 && r.top >= 0 && r.right <= size.width && r.bottom <= size.height, isTrue, reason: k);
+        }
+        expect(tester.getSize(find.byKey(const ValueKey('review-video'))).height, greaterThan(100));
       });
     }
   });

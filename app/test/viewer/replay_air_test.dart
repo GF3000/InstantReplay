@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:instant_replay/core/preferences.dart';
+import 'package:instant_replay/features/library/library_providers.dart';
 import 'package:instant_replay/features/viewer/clips/clip_transfers.dart';
 import 'package:instant_replay/features/viewer/data/session_link.dart';
 import 'package:instant_replay/features/viewer/ui/clip_list.dart';
@@ -139,6 +140,8 @@ Future<_Remote> _pump(
         liveViewProvider.overrideWith(_NoLive.new),
         viewerClipsProvider.overrideWith(_NoClips.new),
         viewerBroadcastNoticeProvider.overrideWith(() => _Remote(remote.sent)),
+        // No library database here: no clip is trimmed.
+        clipTrimsProvider.overrideWith((ref) => Stream.value(const {})),
       ],
       child: MaterialApp(
         locale: const Locale('en'),

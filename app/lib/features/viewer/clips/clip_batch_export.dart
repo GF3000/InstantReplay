@@ -1,9 +1,11 @@
 import 'clip_batch_export_io.dart' if (dart.library.js_interop) 'clip_batch_export_web.dart' as platform;
 import 'clip_export.dart';
 import 'clip_store.dart';
+import 'clip_trim.dart';
 
-/// One clip of a batch export: its file on disk and the name it gets inside a ZIP.
-typedef BatchClip = ({String path, String name});
+/// One clip of a batch export: its file on disk, the name it gets inside a ZIP, and its trim (only
+/// that part is exported).
+typedef BatchClip = ({String path, String name, ClipTrim? trim});
 
 /// One clip of a web batch export: held in memory, and the name it gets inside a ZIP.
 typedef MemoryBatchClip = ({StoredClip clip, String name});

@@ -8,6 +8,7 @@ import '../../../core/ui/ir_widgets.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../viewer/clips/clip_batch_export.dart';
 import '../../viewer/clips/clip_export.dart';
+import '../../viewer/clips/clip_trim.dart';
 import '../../viewer/tags/tags.dart';
 import '../../viewer/ui/clip_list.dart';
 import '../../viewer/ui/playlist_page.dart';
@@ -348,6 +349,7 @@ class _SessionClipsPageState extends ConsumerState<SessionClipsPage> {
           path: e.clip.filePath,
           name:
               '${_safeName(e.clip.title ?? clipName(l10n, e.tagIds.map((id) => labels[id]).nonNulls.firstOrNull, e.clip.requestedAt))}.mp4',
+          trim: ClipTrim.fromColumns(e.clip.trimStartMs, e.clip.trimEndMs),
         ),
     ];
     // All of one tag: name the file after the session and that tag.
@@ -660,7 +662,8 @@ class _ClipCard extends StatelessWidget {
     final c = context.ir;
     final clip = entry.clip;
     final tagColor = tag?.colour ?? c.lineStrong;
-    final seconds = ((clip.durationMs ?? 0) / 1000).round();
+    final trim = ClipTrim.fromColumns(clip.trimStartMs, clip.trimEndMs);
+    final seconds = (((trim?.lengthMs(clip.durationMs) ?? clip.durationMs) ?? 0) / 1000).round();
     return Semantics(
       selected: selecting ? selected : null,
       child: Material(

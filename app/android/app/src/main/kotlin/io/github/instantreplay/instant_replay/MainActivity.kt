@@ -36,7 +36,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ClipConcat.CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "concat" -> {
-                    val inputs = call.argument<List<String>>("inputs").orEmpty()
+                    // A path, or a map with a trim range (ClipConcat.Input.from).
+                    val inputs = call.argument<List<Any>>("inputs").orEmpty().map(ClipConcat.Input::from)
                     val output = call.argument<String>("output")!!
                     ClipConcat.executor.execute {
                         try {

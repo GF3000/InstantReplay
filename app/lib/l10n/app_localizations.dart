@@ -2768,6 +2768,54 @@ abstract class AppLocalizations {
   /// **'More'**
   String get reviewMore;
 
+  /// No description provided for @reviewTrim.
+  ///
+  /// In en, this message translates to:
+  /// **'Trim'**
+  String get reviewTrim;
+
+  /// No description provided for @reviewTrimActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Trimming'**
+  String get reviewTrimActive;
+
+  /// No description provided for @reviewTrimStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start here'**
+  String get reviewTrimStart;
+
+  /// No description provided for @reviewTrimEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'End here'**
+  String get reviewTrimEnd;
+
+  /// No description provided for @reviewTrimReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Whole clip'**
+  String get reviewTrimReset;
+
+  /// No description provided for @reviewTrimDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get reviewTrimDone;
+
+  /// No description provided for @reviewTrimHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Go to a frame and mark where the clip starts or ends. The video is not cut: the whole clip stays.'**
+  String get reviewTrimHint;
+
+  /// The trimmed part of a clip: start and end timecodes, and its length (e.g. 10.0 s).
+  ///
+  /// In en, this message translates to:
+  /// **'{start} – {end} · {length}'**
+  String reviewTrimRange(String start, String end, String length);
+
   /// No description provided for @reviewAirSend.
   ///
   /// In en, this message translates to:

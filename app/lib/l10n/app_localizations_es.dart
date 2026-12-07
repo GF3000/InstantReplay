@@ -1614,6 +1614,33 @@ class AppLocalizationsEs extends AppLocalizations {
   String get reviewMore => 'Más';
 
   @override
+  String get reviewTrim => 'Recortar';
+
+  @override
+  String get reviewTrimActive => 'Recortando';
+
+  @override
+  String get reviewTrimStart => 'Inicio aquí';
+
+  @override
+  String get reviewTrimEnd => 'Fin aquí';
+
+  @override
+  String get reviewTrimReset => 'Clip entero';
+
+  @override
+  String get reviewTrimDone => 'Hecho';
+
+  @override
+  String get reviewTrimHint =>
+      'Ve a un fotograma y marca dónde empieza o acaba el clip. El vídeo no se corta: el clip entero se conserva.';
+
+  @override
+  String reviewTrimRange(String start, String end, String length) {
+    return '$start – $end · $length';
+  }
+
+  @override
   String get reviewAirSend => 'Emitir repetición';
 
   @override

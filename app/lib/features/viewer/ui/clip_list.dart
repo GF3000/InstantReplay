@@ -12,6 +12,7 @@ import '../../library/library_providers.dart';
 import '../clips/clip_batch_export.dart';
 import '../clips/clip_export.dart';
 import '../clips/clip_transfers.dart';
+import '../clips/clip_trim.dart';
 import '../tags/tag_widgets.dart';
 import '../tags/tags.dart';
 import '../viewer_providers.dart';
@@ -24,7 +25,11 @@ String clipName(AppLocalizations l10n, ViewerTag? tag, DateTime requestedAt) {
   return tag == null ? l10n.viewerClipUntagged(time) : l10n.viewerClipName(tag.label(l10n), time);
 }
 
-int clipSeconds(SessionClip clip) => clip.durationMs != null ? (clip.durationMs! / 1000).round() : clip.seconds.round();
+/// How long [clip] plays, in whole seconds: its [trim]med part when trimmed.
+int clipSeconds(SessionClip clip, {ClipTrim? trim}) {
+  final ms = trim?.lengthMs(clip.durationMs) ?? clip.durationMs;
+  return ms != null ? (ms / 1000).round() : clip.seconds.round();
+}
 
 /// The tag filter of the clip list; null shows every clip.
 class ClipFilterNotifier extends Notifier<String?> {
@@ -711,7 +716,7 @@ class _Thumbnail extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(2),
                   ),
                   child: Text(
-                    AppLocalizations.of(context).viewerClipDuration(clipSeconds(clip)),
+                    AppLocalizations.of(context).viewerClipDuration(clipSeconds(clip, trim: clipTrimOf(ref, clip.clipId))),
                     style: irMono(10, weight: FontWeight.w600, color: Colors.white),
                   ),
                 ),
