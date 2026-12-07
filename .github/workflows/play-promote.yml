@@ -1,0 +1,71 @@
+name: Promote to Google Play production
+
+# Run by hand (Actions > Promote to Google Play production > Run workflow) once a build has been
+# tested in the closed test. It takes a release that release.yml uploaded to the closed testing
+# track and creates the same release (same AAB, name and release notes) in production; nothing is
+# rebuilt. See tool/play_promote.py.
+#
+#   status draft      saves a production draft: send it for review in Play Console (default)
+#   status completed  sends it for review at once; it goes live when Google approves it
+#   status inProgress staged rollout to user_fraction of users once approved
+#
+# Needs the PLAY_SERVICE_ACCOUNT_JSON secret, and in Play Console the service account
+# play-publisher@compact-surfer-309816.iam.gserviceaccount.com needs "Release to production,
+# exclude devices, and use Play App Signing" for InstantReplay.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'Version code to promote (e.g. 5016). Empty: the newest one in the closed test'
+        required: false
+        default: ''
+      status:
+        description: 'Production release status'
+        type: choice
+        options: [draft, completed, inProgress]
+        default: draft
+      user_fraction:
+        description: 'Only for inProgress: share of users, e.g. 0.2'
+        required: false
+        default: ''
+      dry_run:
+        description: 'Only show what would be promoted'
+        type: boolean
+        default: false
+
+concurrency:
+  group: play-promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install the Google Play API client
+        run: pip install google-api-python-client==2.* google-auth==2.*
+
+      - name: Promote
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_PACKAGE: dev.guillermofranco.instantreplay
+          FROM_TRACK: alpha
+          TO_TRACK: production
+          VERSION_CODE: ${{ inputs.version_code }}
+          STATUS: ${{ inputs.status }}
+          USER_FRACTION: ${{ inputs.user_fraction }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::error::No PLAY_SERVICE_ACCOUNT_JSON secret."
+            exit 1
+          fi
+          python tool/play_promote.py
