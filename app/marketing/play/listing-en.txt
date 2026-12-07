@@ -1,5 +1,5 @@
 TITLE:
-InstantReplay
+InstantReplay: Sports Replays
 SHORT:
 Instant replays for your team: record, review and stream, no Internet needed.
 FULL:

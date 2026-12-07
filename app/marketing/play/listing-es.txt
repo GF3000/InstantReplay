@@ -1,5 +1,5 @@
 TITLE:
-InstantReplay
+InstantReplay: Vídeo deportivo
 SHORT:
 Repeticiones instantáneas para tu equipo: graba, revisa y emite sin Internet.
 FULL:
