@@ -1,3 +1,5 @@
+TITLE:
+InstantReplay
 SHORT:
 Repeticiones instantáneas para tu equipo: graba, revisa y emite sin Internet.
 FULL:
@@ -7,18 +9,21 @@ El móvil en el trípode graba sin parar y guarda siempre el último minuto. Des
 
 CÓMO FUNCIONA
 • Cámara: un móvil Android graba en 1080p y sirve el directo y los clips.
-• Visor: otro móvil, una tablet o cualquier navegador en la misma Wi-Fi ve el directo y guarda jugadas.
+• Visor: otro móvil, una tablet o cualquier navegador en la misma Wi-Fi ve el directo y guarda jugadas. No hace falta instalar nada en el navegador.
 • Todo funciona en una red Wi-Fi local (el hotspot de un móvil o un router de viaje). No hace falta Internet ni crear una cuenta.
 
 REVISA CADA JUGADA
 • Botón grande de Guardar: 20 s por defecto, o 10, 30 o 60 s.
 • Etiquetas de un toque justo después de guardar.
 • Cámara lenta (0,25× y 0,5×), bucle y avance fotograma a fotograma.
-• Telestrador: dibuja sobre el vídeo para explicar la jugada.
+• Telestrador: dibuja flechas, círculos y trazos sobre el vídeo para explicar la jugada, también desde el navegador.
 • Biblioteca de clips con filtros, exportación a la galería y botón de compartir.
+• Desde el navegador, exporta varios clips a la vez: unidos en un solo vídeo o en un ZIP.
 
 RETRANSMITE EL PARTIDO (OPCIONAL)
-• Emite en directo en YouTube Live con marcador en pantalla y repeticiones en antena.
+• Emite en directo en YouTube Live con repeticiones en antena.
+• Marcador en pantalla con tres estilos (Clásico, Placa y Banda), los colores de cada equipo y la posición que elijas: arriba o abajo, a la izquierda, en el centro o a la derecha.
+• Lleva el marcador desde el móvil cámara, una tablet o cualquier navegador.
 • Inicia sesión con tu cuenta de Google o pega una clave de emisión RTMP.
 
 PRIVACIDAD

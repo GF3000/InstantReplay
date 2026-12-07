@@ -1,0 +1,33 @@
+TITLE:
+InstantReplay
+SHORT:
+Instant replays for your team: record, review and stream, no Internet needed.
+FULL:
+InstantReplay turns an Android phone into a replay camera for team sports training and matches.
+
+The phone on the tripod records non-stop and always keeps the last minute. From the coach's phone or tablet you watch the live view and, with one tap, grab the last 10 to 60 seconds to review them on the spot.
+
+HOW IT WORKS
+• Camera: an Android phone records in 1080p and serves the live view and the clips.
+• Viewer: another phone, a tablet or any browser on the same Wi-Fi watches live and saves plays. Nothing to install in the browser.
+• Everything runs on a local Wi-Fi network (a phone hotspot or a travel router). No Internet and no account needed.
+
+REVIEW EVERY PLAY
+• Big Save button: 20 s by default, or 10, 30 or 60 s.
+• One-tap tags right after saving.
+• Slow motion (0.25× and 0.5×), loop and frame-by-frame stepping.
+• Telestrator: draw arrows, circles and lines over the video to explain the play, in the browser too.
+• Clip library with filters, export to the gallery and a share button.
+• From the browser, export several clips at once: joined into one video or as a ZIP.
+
+STREAM THE MATCH (OPTIONAL)
+• Go live on YouTube Live with replays on air.
+• On-screen scoreboard in three styles (Classic, Plate and Banner), with each team's colours and the position you choose: top or bottom, left, centre or right.
+• Run the scoreboard from the camera phone, a tablet or any browser.
+• Sign in with your Google account or paste an RTMP stream key.
+
+PRIVACY
+• No ads, no analytics of our own and no servers: the video stays on your devices unless you choose to stream it.
+• Open source (Apache-2.0): github.com/GF3000/InstantReplay
+
+Requires Android 10 or later. For the Camera role, a phone with a good battery and a tripod are recommended.

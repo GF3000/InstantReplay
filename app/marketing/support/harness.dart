@@ -20,7 +20,7 @@ const framesDir = 'marketing/frames';
 
 final _shot = GlobalKey();
 
-/// Real text and icons in test renders: Roboto from `app/fonts`, Material Icons from the SDK.
+/// Real text and icons in test renders: Roboto and IBM Plex from `app/fonts`, Material Icons from the SDK.
 Future<void> loadFonts() async {
   Future<ByteData> bytes(String path) async => ByteData.sublistView(File(path).readAsBytesSync());
   final roboto = FontLoader('Roboto');
@@ -28,6 +28,17 @@ Future<void> loadFonts() async {
     roboto.addFont(bytes('fonts/Roboto/Roboto-$f.ttf'));
   }
   await roboto.load();
+  // The app's own families (pubspec.yaml); without them the text renders as test boxes.
+  final plex = FontLoader('PlexCondensed');
+  for (final f in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+    plex.addFont(bytes('fonts/IBMPlexSansCondensed/IBMPlexSansCondensed-$f.ttf'));
+  }
+  await plex.load();
+  final mono = FontLoader('PlexMono');
+  for (final f in ['Medium', 'SemiBold', 'Bold']) {
+    mono.addFont(bytes('fonts/IBMPlexMono/IBMPlexMono-$f.ttf'));
+  }
+  await mono.load();
   final icons = FontLoader('MaterialIcons')
     ..addFont(bytes('${_flutterRoot()}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf'));
   await icons.load();
