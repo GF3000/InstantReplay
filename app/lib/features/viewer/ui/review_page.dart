@@ -715,8 +715,11 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
   Widget _title(AppLocalizations l10n, ViewerTag? tag, {required bool compact}) {
     final c = context.ir;
     final clip = widget.clip;
+    final details = ref.watch(clipDetailsOfProvider(clip.requestId));
     final meta = [
       l10n.viewerClipDuration(clipSeconds(clip, trim: _trim)),
+      ?details.player,
+      ?details.note,
       if (widget.playlist case final p?) l10n.reviewClipOf(p.index + 1, p.length),
     ].join(' · ');
     return Row(children: [

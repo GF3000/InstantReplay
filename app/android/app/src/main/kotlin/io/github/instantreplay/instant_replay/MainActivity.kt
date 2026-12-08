@@ -52,6 +52,25 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ClipThumbnail.CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "grab" -> {
+                    val input = call.argument<String>("input")!!
+                    val output = call.argument<String>("output")!!
+                    val width = call.argument<Int>("width") ?: 320
+                    ClipThumbnail.executor.execute {
+                        try {
+                            ClipThumbnail.grab(input, output, width)
+                            mainHandler.post { result.success(null) }
+                        } catch (e: Exception) {
+                            Log.w(ClipThumbnail.TAG, "No thumbnail for $input", e)
+                            mainHandler.post { result.error("thumbnail_failed", e.message, null) }
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
         // The native Viewer offers its QR scanner only on devices with a camera.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "instant_replay/device").setMethodCallHandler { call, result ->
             when (call.method) {

@@ -1598,7 +1598,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reviewDrawActive => 'Drawing on';
 
   @override
-  String get reviewChangeTag => 'Change tag';
+  String get reviewChangeTag => 'Tag & note';
 
   @override
   String get reviewExport => 'Export';
@@ -1813,6 +1813,50 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveTagPanelTitle => 'Saved · what was it?';
+
+  @override
+  String get liveTagPanelDetails => 'Player / note';
+
+  @override
+  String get clipSheetDone => 'Done';
+
+  @override
+  String get clipPlayer => 'Player';
+
+  @override
+  String get clipNote => 'Note';
+
+  @override
+  String get clipClear => 'Clear';
+
+  @override
+  String get libSearchHint => 'Search player, note or tag';
+
+  @override
+  String get libColTime => 'Time';
+
+  @override
+  String get libColTag => 'Tag';
+
+  @override
+  String get libColPlayer => 'Player';
+
+  @override
+  String get libColNote => 'Note';
+
+  @override
+  String get libNoMatches => 'No clips match';
+
+  @override
+  String get libClearFilters => 'Clear filters';
+
+  @override
+  String get libEditDetails => 'Tag, player and note';
+
+  @override
+  String libSortBy(String column) {
+    return 'Sort by $column';
+  }
 
   @override
   String get livePlayClip => 'Watch';

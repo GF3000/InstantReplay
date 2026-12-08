@@ -1605,7 +1605,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get reviewDrawActive => 'Pizarra activa';
 
   @override
-  String get reviewChangeTag => 'Cambiar etiqueta';
+  String get reviewChangeTag => 'Etiqueta y nota';
 
   @override
   String get reviewExport => 'Exportar';
@@ -1822,6 +1822,50 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get liveTagPanelTitle => 'Guardado · ¿qué ha sido?';
+
+  @override
+  String get liveTagPanelDetails => 'Jugador / nota';
+
+  @override
+  String get clipSheetDone => 'Listo';
+
+  @override
+  String get clipPlayer => 'Jugador';
+
+  @override
+  String get clipNote => 'Nota';
+
+  @override
+  String get clipClear => 'Borrar';
+
+  @override
+  String get libSearchHint => 'Buscar jugador, nota o etiqueta';
+
+  @override
+  String get libColTime => 'Hora';
+
+  @override
+  String get libColTag => 'Etiqueta';
+
+  @override
+  String get libColPlayer => 'Jugador';
+
+  @override
+  String get libColNote => 'Nota';
+
+  @override
+  String get libNoMatches => 'Ningún clip coincide';
+
+  @override
+  String get libClearFilters => 'Quitar filtros';
+
+  @override
+  String get libEditDetails => 'Etiqueta, jugador y nota';
+
+  @override
+  String libSortBy(String column) {
+    return 'Ordenar por $column';
+  }
 
   @override
   String get livePlayClip => 'Ver';
