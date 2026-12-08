@@ -19,7 +19,9 @@ name: Release
 # Play builds beat the GitHub APKs) and uploads it as a *draft* to the closed testing track, to be
 # sent for review in Play Console. Skipped without this secret:
 #   PLAY_SERVICE_ACCOUNT_JSON  key of play-publisher@compact-surfer-309816.iam.gserviceaccount.com
-#                              (Play Console: InstantReplay only, release to testing tracks)
+#                              (Play Console: InstantReplay only, release to testing tracks
+#                              and to production)
+# Once tested, the same AAB goes to production with play-promote.yml (run by hand).
 
 on:
   push:
