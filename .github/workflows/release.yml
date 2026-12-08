@@ -17,7 +17,8 @@ name: Release
 #
 # Google Play: a tag build also builds the AAB (versionCode 5000 + the pubspec build number, so
 # Play builds beat the GitHub APKs) and uploads it as a *draft* to the closed testing track, to be
-# sent for review in Play Console. Skipped without this secret:
+# sent for review in Play Console. Its release notes (en-US, es-ES, 500 characters each) come from
+# docs/releases/play/<tag>/whatsnew-<locale>. Skipped without this secret:
 #   PLAY_SERVICE_ACCOUNT_JSON  key of play-publisher@compact-surfer-309816.iam.gserviceaccount.com
 #                              (Play Console: InstantReplay only, release to testing tracks
 #                              and to production)
@@ -67,6 +68,34 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match app/pubspec.yaml version $version"
             exit 1
           fi
+
+      # Play shows at most 500 characters per language, so its notes are short files of their own:
+      # docs/releases/play/<tag>/whatsnew-en-US and whatsnew-es-ES. Checked here, before the build.
+      - name: Check the Google Play release notes
+        id: play_notes
+        if: github.ref_type == 'tag'
+        run: |
+          src="docs/releases/play/$GITHUB_REF_NAME"
+          if [ ! -d "$src" ]; then
+            echo "::warning::No $src: the Play draft will have no release notes."
+            exit 0
+          fi
+          out="$RUNNER_TEMP/whatsnew"
+          mkdir -p "$out"
+          for locale in en-US es-ES; do
+            python3 - "$src/whatsnew-$locale" "$out/whatsnew-$locale" <<'EOF'
+          import pathlib, sys
+          src, out = map(pathlib.Path, sys.argv[1:])
+          if not src.is_file():
+              sys.exit(f"::error::Missing {src}")
+          text = src.read_text(encoding="utf-8").strip()
+          if not text or len(text) > 500:
+              sys.exit(f"::error::{src} has {len(text)} characters: Play takes 1 to 500")
+          out.write_text(text, encoding="utf-8")
+          print(f"{src}: {len(text)} characters")
+          EOF
+          done
+          echo "dir=$out" >> "$GITHUB_OUTPUT"
 
       - name: Decode signing key
         env:
@@ -170,3 +199,4 @@ jobs:
           releaseName: ${{ github.ref_name }}
           track: ${{ env.PLAY_TRACK }}
           status: draft
+          whatsNewDirectory: ${{ steps.play_notes.outputs.dir }}
