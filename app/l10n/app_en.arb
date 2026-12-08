@@ -1017,6 +1017,28 @@
   "reviewChangeTag": "Tag & note",
   "reviewExport": "Export",
   "reviewMore": "More",
+  "reviewTrim": "Trim",
+  "reviewTrimActive": "Trimming",
+  "reviewTrimStart": "Start here",
+  "reviewTrimEnd": "End here",
+  "reviewTrimReset": "Whole clip",
+  "reviewTrimDone": "Done",
+  "reviewTrimHint": "Go to a frame and mark where the clip starts or ends. The video is not cut: the whole clip stays.",
+  "reviewTrimRange": "{start} – {end} · {length}",
+  "@reviewTrimRange": {
+    "description": "The trimmed part of a clip: start and end timecodes, and its length (e.g. 10.0 s).",
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
+    }
+  },
   "reviewAirSend": "Air replay",
   "reviewAirStop": "Take off air",
   "reviewOnAirBanner": "ON AIR · YOUTUBE SEES IT",

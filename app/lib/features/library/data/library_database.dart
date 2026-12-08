@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:meta/meta.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../viewer/clips/clip_trim.dart';
 import 'templates.dart';
 
 part 'library_database.g.dart';
@@ -81,7 +82,8 @@ class Clips extends Table {
   /// v4: who the play is about, as typed (suggested from the session's earlier clips).
   TextColumn get player => text().nullable()();
 
-  /// v0.2, non-destructive trim.
+  /// Non-destructive trim ([ClipTrim]), ms from the start of the file; null for "from the start"
+  /// and "to the end".
   IntColumn get trimStartMs => integer().nullable()();
   IntColumn get trimEndMs => integer().nullable()();
   DateTimeColumn get createdAt => dateTime()();
@@ -428,6 +430,25 @@ class LibraryDatabase extends _$LibraryDatabase {
   /// Fills in what the Viewer learned about a clip after storing it.
   Future<void> updateClip(String id, ClipsCompanion fields) =>
       (update(clips)..where((c) => c.id.equals(id))).write(fields.copyWith(updatedAt: Value(DateTime.now())));
+
+  /// Sets or clears (null) the clip's trim; the file is not touched (SPEC D13).
+  Future<void> setClipTrim(String id, ClipTrim? trim) => updateClip(
+        id,
+        ClipsCompanion(
+          trimStartMs: Value(trim == null || trim.startMs <= 0 ? null : trim.startMs),
+          trimEndMs: Value(trim?.endMs),
+        ),
+      );
+
+  /// The trim of every trimmed clip, by clip id.
+  Stream<Map<String, ClipTrim>> watchClipTrims() {
+    final query = selectOnly(clips)
+      ..addColumns([clips.id, clips.trimStartMs, clips.trimEndMs])
+      ..where(clips.trimStartMs.isNotNull() | clips.trimEndMs.isNotNull());
+    return query.watch().map((rows) => {
+          for (final r in rows) r.read(clips.id)!: ?ClipTrim.fromColumns(r.read(clips.trimStartMs), r.read(clips.trimEndMs)),
+        });
+  }
 
   /// Sets the player and note of a clip; blank text clears them.
   Future<void> setClipDetails(String clipId, {String? player, String? note}) => updateClip(

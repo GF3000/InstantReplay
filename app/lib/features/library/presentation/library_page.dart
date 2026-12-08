@@ -9,6 +9,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../viewer/clips/clip_batch_export.dart';
 import '../../viewer/clips/clip_export.dart';
 import '../../viewer/clips/clip_store.dart';
+import '../../viewer/clips/clip_trim.dart';
 import '../../viewer/tags/tag_widgets.dart';
 import '../../viewer/tags/tags.dart';
 import '../../viewer/ui/clip_list.dart';
@@ -425,6 +426,7 @@ class _SessionClipsPageState extends ConsumerState<SessionClipsPage> {
           path: e.clip.filePath,
           name:
               '${_safeName([e.clip.title ?? clipName(l10n, e.tagIds.map((id) => labels[id]).nonNulls.firstOrNull, e.clip.requestedAt), ?e.clip.player].join(' - '))}.mp4',
+          trim: ClipTrim.fromColumns(e.clip.trimStartMs, e.clip.trimEndMs),
         ),
     ];
     // All of one tag: name the file after the session and that tag.

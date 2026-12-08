@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 import '../../../core/ui/ir_colors.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../viewer/clips/clip_store.dart';
+import '../../viewer/clips/clip_trim.dart';
 import '../../viewer/tags/tags.dart';
 import '../../viewer/viewer_providers.dart';
 import '../data/library_database.dart';
@@ -225,6 +226,7 @@ class ClipTableRow extends StatelessWidget {
                   key: ValueKey('library-thumb-${clip.id}'),
                   stored: stored,
                   durationMs: clip.durationMs,
+                  trim: ClipTrim.fromColumns(clip.trimStartMs, clip.trimEndMs),
                   width: wide ? 112 : 92,
                   tagColor: tag?.colour ?? c.lineStrong,
                   checkbox: selecting ? selected : null,
@@ -264,7 +266,8 @@ class _Swatch extends StatelessWidget {
 }
 
 /// A clip's thumbnail with its duration; holding it plays the end of the clip (where the play is)
-/// large over the screen until the finger lifts. [checkbox] shows the selection state instead of
+/// large over the screen until the finger lifts. A [trim]med clip shows its trimmed length and
+/// previews the end of its trimmed part. [checkbox] shows the selection state instead of
 /// the play icon.
 class ClipPreviewThumbnail extends ConsumerStatefulWidget {
   const ClipPreviewThumbnail({
@@ -275,10 +278,12 @@ class ClipPreviewThumbnail extends ConsumerStatefulWidget {
     required this.tagColor,
     required this.onTap,
     this.checkbox,
+    this.trim,
   });
 
   final StoredClip stored;
   final int? durationMs;
+  final ClipTrim? trim;
   final double width;
   final Color tagColor;
   final VoidCallback onTap;
@@ -294,7 +299,7 @@ class _ClipPreviewThumbnailState extends ConsumerState<ClipPreviewThumbnail> {
   void _show() {
     _hide();
     final entry = OverlayEntry(
-      builder: (_) => _PreviewOverlay(stored: widget.stored, durationMs: widget.durationMs),
+      builder: (_) => _PreviewOverlay(stored: widget.stored, durationMs: widget.durationMs, trim: widget.trim),
     );
     Overlay.of(context).insert(entry);
     _preview = entry;
@@ -316,7 +321,7 @@ class _ClipPreviewThumbnailState extends ConsumerState<ClipPreviewThumbnail> {
     final l10n = AppLocalizations.of(context);
     final c = context.ir;
     final image = ref.watch(clipThumbnailProvider(widget.stored)).value;
-    final seconds = ((widget.durationMs ?? 0) / 1000).round();
+    final seconds = (((widget.trim?.lengthMs(widget.durationMs) ?? widget.durationMs) ?? 0) / 1000).round();
     final checkbox = widget.checkbox;
     return GestureDetector(
       onTap: widget.onTap,
@@ -377,10 +382,11 @@ class _ClipPreviewThumbnailState extends ConsumerState<ClipPreviewThumbnail> {
 /// The held clip, playing muted and looping over a dimmed screen. It starts a few seconds before
 /// the end: a replay clip ends just after the play.
 class _PreviewOverlay extends StatefulWidget {
-  const _PreviewOverlay({required this.stored, required this.durationMs});
+  const _PreviewOverlay({required this.stored, required this.durationMs, this.trim});
 
   final StoredClip stored;
   final int? durationMs;
+  final ClipTrim? trim;
 
   /// How much of the end of the clip it shows.
   static const tail = Duration(seconds: 5);
@@ -405,10 +411,25 @@ class _PreviewOverlayState extends State<_PreviewOverlay> {
       await player.initialize();
       if (!mounted) return;
       await player.setVolume(0);
-      await player.setLooping(true);
+      final trim = widget.trim;
       final length = player.value.duration;
-      final from = length - _PreviewOverlay.tail;
-      if (from > Duration.zero) await player.seekTo(from);
+      final start = trim?.start ?? Duration.zero;
+      final end = trim?.endIn(length) ?? length;
+      final from = end - _PreviewOverlay.tail;
+      final loopFrom = from > start ? from : start;
+      if (trim == null) {
+        await player.setLooping(true);
+      } else {
+        // Loops the end of the trimmed part (the player reports its position twice a second).
+        var looping = false;
+        player.addListener(() {
+          final v = player.value;
+          if (looping || !((v.isPlaying && v.position >= end) || v.isCompleted)) return;
+          looping = true;
+          unawaited(player.seekTo(loopFrom).then((_) => player.play()).whenComplete(() => looping = false));
+        });
+      }
+      if (loopFrom > Duration.zero) await player.seekTo(loopFrom);
       await player.play();
       if (mounted) setState(() {});
     } catch (e) {

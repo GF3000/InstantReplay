@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:instant_replay/features/library/data/library_database.dart';
 import 'package:instant_replay/features/library/data/templates.dart';
+import 'package:instant_replay/features/viewer/clips/clip_trim.dart';
 
 LibraryDatabase _db({String? legacy}) {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -126,6 +127,29 @@ void main() {
       expect([for (final t in again.tags) t.id], [for (final t in content.tags) t.id]);
       expect(again.tags.firstWhere((t) => t.id == good.id).name, 'Great');
       expect(again.tags.firstWhere((t) => t.id == good.id).archived, isFalse);
+    });
+
+    test('a trim is stored on the clip, listed by clip id, and cleared', () async {
+      final db = _db();
+      final s = await db.createSession(name: 'A', type: SessionType.match);
+      await _clip(db, 'c1', s.id);
+      await _clip(db, 'c2', s.id);
+      expect(await db.watchClipTrims().first, isEmpty);
+
+      await db.setClipTrim('c1', const ClipTrim(startMs: 5000));
+      await db.setClipTrim('c2', const ClipTrim(startMs: 1000, endMs: 9000));
+      expect(await db.watchClipTrims().first, {
+        'c1': const ClipTrim(startMs: 5000),
+        'c2': const ClipTrim(startMs: 1000, endMs: 9000),
+      });
+      final row = (await db.clip('c1'))!;
+      expect((row.trimStartMs, row.trimEndMs), (5000, null));
+
+      // The whole clip again: no trim left.
+      await db.setClipTrim('c1', null);
+      final cleared = (await db.clip('c1'))!;
+      expect((cleared.trimStartMs, cleared.trimEndMs), (null, null));
+      expect((await db.watchClipTrims().first).keys, ['c2']);
     });
 
     test('batch delete removes clips and their tags and returns the files', () async {

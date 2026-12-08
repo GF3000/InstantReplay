@@ -5,6 +5,7 @@ import '../../../core/capabilities.dart';
 import '../../../l10n/app_localizations.dart';
 import '../clips/clip_export.dart';
 import '../clips/clip_store.dart';
+import '../clips/clip_trim.dart';
 
 /// Ways a reviewed clip leaves the app (SPEC §5.4, UX §3.4).
 enum ClipExportKind {
@@ -48,7 +49,8 @@ class ClipExporter {
 
   bool get busy => _busy;
 
-  Future<void> run(BuildContext context, ClipExportKind kind, StoredClip stored, String fileName) async {
+  /// A [trim]med clip exports its trimmed part.
+  Future<void> run(BuildContext context, ClipExportKind kind, StoredClip stored, String fileName, {ClipTrim? trim}) async {
     if (_busy) return;
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -56,8 +58,8 @@ class ClipExporter {
     try {
       final (result, done) = switch (kind) {
         ClipExportKind.download => (await stored.download(fileName).then((_) => ClipExportResult.done), null),
-        ClipExportKind.gallery => (await ClipExport.saveToGallery(stored, fileName), l10n.viewerClipSavedToGallery),
-        ClipExportKind.share => (await ClipExport.share(stored, fileName), null),
+        ClipExportKind.gallery => (await ClipExport.saveToGallery(stored, fileName, trim: trim), l10n.viewerClipSavedToGallery),
+        ClipExportKind.share => (await ClipExport.share(stored, fileName, trim: trim), null),
       };
       final message = switch (result) {
         ClipExportResult.done => done,
@@ -79,10 +81,13 @@ class ClipExporter {
 /// The review's "Export" button: a menu of [clipExportKinds] (a single way is the button itself).
 /// Nothing when the clip cannot leave the app here.
 class ClipExportActions extends ConsumerStatefulWidget {
-  const ClipExportActions({super.key, required this.stored, required this.fileName});
+  const ClipExportActions({super.key, required this.stored, required this.fileName, this.trim});
 
   final StoredClip stored;
   final String fileName;
+
+  /// Exports only this part of the clip; null for the whole clip.
+  final ClipTrim? trim;
 
   @override
   ConsumerState<ClipExportActions> createState() => _ClipExportActionsState();
@@ -93,7 +98,7 @@ class _ClipExportActionsState extends ConsumerState<ClipExportActions> {
 
   Future<void> _run(ClipExportKind kind) async {
     setState(() {});
-    await _exporter.run(context, kind, widget.stored, widget.fileName);
+    await _exporter.run(context, kind, widget.stored, widget.fileName, trim: widget.trim);
     if (mounted) setState(() {});
   }
 

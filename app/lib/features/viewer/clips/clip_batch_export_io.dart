@@ -9,10 +9,26 @@ import 'package:share_plus/share_plus.dart';
 import 'clip_batch_export.dart';
 import 'clip_export.dart';
 import 'clip_store.dart';
+import 'clip_trim.dart';
 import 'clip_zip.dart';
 
 const _channel = MethodChannel('instant_replay/export');
 const _album = 'InstantReplay';
+
+/// One input of the native join: a path, or a path with its trim range.
+Object _input(String path, ClipTrim? trim) => trim == null
+    ? path
+    : {'path': path, if (trim.startMs > 0) 'startMs': trim.startMs, 'endMs': ?trim.endMs};
+
+/// Writes the [trim]med part of the clip at [path] to [out] (native remux, no re-encode; it starts
+/// on the keyframe at or before the trim's start).
+Future<File> writeTrimmed(String path, ClipTrim trim, String out) async {
+  await _channel.invokeMethod<void>('concat', {
+    'inputs': [_input(path, trim)],
+    'output': out,
+  });
+  return File(out);
+}
 
 Future<Directory> _workDir() async {
   final dir = Directory('${(await getTemporaryDirectory()).path}/batch_export');
@@ -26,7 +42,7 @@ Future<ClipExportResult> joined(List<BatchClip> clips, String fileName, {require
     final dir = await _workDir();
     final out = '${dir.path}/$fileName';
     await _channel.invokeMethod<void>('concat', {
-      'inputs': [for (final c in clips) c.path],
+      'inputs': [for (final c in clips) _input(c.path, c.trim)],
       'output': out,
     });
     if (share) {
@@ -56,8 +72,10 @@ Future<ClipExportResult> zip(List<BatchClip> clips, String fileName) async {
     final out = '${dir.path}/$fileName';
     final encoder = ZipFileEncoder()..create(out, level: ZipFileEncoder.store);
     final used = <String>{};
-    for (final c in clips) {
-      await encoder.addFile(File(c.path), uniqueClipName(c.name, used), ZipFileEncoder.store);
+    for (final (i, c) in clips.indexed) {
+      // A trimmed clip goes in as its trimmed part.
+      final file = c.trim == null ? File(c.path) : await writeTrimmed(c.path, c.trim!, '${dir.path}/part_$i.mp4');
+      await encoder.addFile(file, uniqueClipName(c.name, used), ZipFileEncoder.store);
     }
     await encoder.close();
     await SharePlus.instance.share(ShareParams(files: [XFile(out, mimeType: 'application/zip')]));
